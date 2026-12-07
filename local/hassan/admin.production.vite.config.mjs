@@ -14,6 +14,7 @@ import {omarRevenueV2} from './admin-revenue-v2.mjs';
 import {omarLoginPolish} from './admin-login-polish.mjs';
 import {omarStaffIdentityUI} from './admin-staff-identity.mjs';
 import {omarShiftPlanner} from './admin-shift-planner.mjs';
+import {omarAdminPwa} from './admin-pwa.mjs';
 
 export default async environment => {
   const config = await omarConfig('admin', environment);
@@ -35,6 +36,7 @@ export default async environment => {
   config.plugins.splice(14, 0, omarLoginPolish({workspace, app: 'admin', mode: environment.mode}));
   config.plugins.push(omarStaffIdentityUI({workspace, app: 'admin', mode: environment.mode}));
   config.plugins.push(omarShiftPlanner({workspace, app: 'admin', mode: environment.mode}));
+  config.plugins.push(omarAdminPwa({workspace, app: 'admin', mode: environment.mode}));
 
   config.base = '/admin/';
   config.define['import.meta.env.VITE_API_URL'] = 'window.location.origin';

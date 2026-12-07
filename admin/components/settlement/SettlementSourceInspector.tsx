@@ -14,7 +14,8 @@ import {
   DollarSign,
   User,
 } from 'lucide-react';
-import { PayrollPreviewLineItems } from './settlementTypes';
+import { PayrollPreviewLineItems, SettlementRecord } from './settlementTypes';
+import { barberPayMoney } from './BarberPay';
 
 interface SettlementSourceInspectorProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ interface SettlementSourceInspectorProps {
   excludedCount?: number;
   dateFrom?: string;
   dateTo?: string;
+  barberRecord?: SettlementRecord | null;
 }
 
 export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps> = ({
@@ -36,14 +38,57 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
   excludedCount = 0,
   dateFrom,
   dateTo,
+  barberRecord,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'commissions' | 'advances' | 'withdrawals' | 'deductions' | 'overtimes' | 'carried'
+    'commissions' | 'daily_wages' | 'advances' | 'withdrawals' | 'deductions' | 'overtimes' | 'carried'
   >('commissions');
 
   if (!isOpen) return null;
 
+  if (barberRecord) {
+    const labels: Record<string, string> = {
+      BARBER_DAILY_WAGE: 'أجر يومي',
+      BARBER_MONTHLY_BONUS: 'مكافأة شهرية',
+      INVOICE_ITEM_BARBER: 'عمولة إنتاج',
+      INVOICE_ITEM_ASSISTANT: 'عمولة مساعد',
+      INVOICE_ITEM_PRODUCT_SALES: 'عمولة منتج',
+      ADVANCE: 'سلفة',
+      COMMISSION_WITHDRAWAL: 'سحب',
+      DEDUCTION: 'خصم',
+      OVERTIME: 'وقت إضافي',
+      EMPLOYEE_OVERTIME: 'وقت إضافي',
+    };
+    const items = barberRecord.allocated_items ?? [];
+    return (
+      <section className="barber-pay-review barber-pay-sources" aria-label="مصادر التسوية المحفوظة">
+        <div className="barber-pay-review-content">
+          <header className="barber-pay-review-header">
+            <div><h2>مصادر التسوية المحفوظة</h2><p><bdi>#{barberRecord.settlement_number}</bdi></p></div>
+            <button autoFocus type="button" className="barber-pay-text-button" aria-label="إغلاق المصادر" onClick={onClose}><X size={20} /></button>
+          </header>
+          {items.length ? (
+            <ul className="barber-pay-invoices">
+              {items.map(item => (
+                <li key={item.id}>
+                  <span>
+                    <strong>{labels[item.item_type] || item.item_type}</strong>
+                    <small><bdi>{item.source_reference}</bdi></small>
+                  </span>
+                  <bdi style={{ fontWeight: 700, color: item.allocated_amount < 0 ? 'var(--pay-neg)' : 'var(--pay-pos)' }}>
+                    {item.allocated_amount > 0 ? '+' : ''}{barberPayMoney(item.allocated_amount)} ج.م
+                  </bdi>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="barber-pay-empty">لا توجد مصادر محفوظة لهذه التسوية.</p>}
+        </div>
+      </section>
+    );
+  }
+
   const commissions = lineItems?.commissions || [];
+  const dailyWages = lineItems?.daily_wages || [];
   const advances = lineItems?.advances || [];
   const withdrawals = lineItems?.commission_withdrawals || [];
   const deductions = lineItems?.deductions || [];
@@ -58,8 +103,8 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
       {/* Slide-out Panel */}
       <div
         className={`relative z-10 w-full max-w-2xl h-full flex flex-col shadow-2xl border-r transition-all duration-300 ${isDarkMode
-            ? 'bg-[#121418] border-white/10 text-white'
-            : 'bg-white border-black/10 text-gray-900'
+          ? 'bg-[#121418] border-white/10 text-white'
+          : 'bg-white border-black/10 text-gray-900'
           }`}
         style={{
           fontFamily:
@@ -116,6 +161,16 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
               count: commissions.length,
               icon: <Scissors size={13} />,
             },
+            ...(dailyWages.length > 0
+              ? [
+                {
+                  id: 'daily_wages',
+                  label: 'اليوميات الثابتة',
+                  count: dailyWages.length,
+                  icon: <Calendar size={13} />,
+                },
+              ]
+              : []),
             {
               id: 'advances',
               label: 'السلفيات النقدية',
@@ -154,8 +209,8 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${isActive
-                    ? 'bg-[#8B0000]/20 text-[#E53935] border border-[#8B0000]/40 shadow-sm'
-                    : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  ? 'bg-[#8B0000]/20 text-[#E53935] border border-[#8B0000]/40 shadow-sm'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5'
                   }`}
               >
                 <span>{tab.icon}</span>
@@ -207,6 +262,12 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
                       </div>
                       <div className="flex items-center gap-3 text-[11px] text-gray-400">
                         <span>سعر الخدمة: {c.gross_price} ج.م</span>
+                        {c.net_eligible_price !== undefined && c.net_eligible_price !== c.gross_price && (
+                          <>
+                            <span>•</span>
+                            <span className="text-amber-300">الصافي بعد الخصم: {c.net_eligible_price} ج.م</span>
+                          </>
+                        )}
                         <span>•</span>
                         <span>النسبة: {c.commission_percent}%</span>
                         <span>•</span>
@@ -215,7 +276,7 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
                         </span>
                         <span>•</span>
                         <span className="font-mono text-gray-500">
-                          {c.date ? new Date(c.date).toLocaleDateString('ar-EG') : ''}
+                          {c.operational_date || (c.date ? new Date(c.date).toLocaleDateString('ar-EG') : '')}
                         </span>
                       </div>
                     </div>
@@ -229,6 +290,40 @@ export const SettlementSourceInspector: React.FC<SettlementSourceInspectorProps>
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {/* 1B. DAILY WAGES TAB */}
+          {activeTab === 'daily_wages' && (
+            <div className="space-y-2">
+              {dailyWages.map((dw) => (
+                <div
+                  key={dw.source_id}
+                  className="p-3.5 rounded-xl border border-white/5 bg-white/[0.02] flex items-center justify-between"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Calendar size={14} className="text-[#C5A880]" />
+                      <span className="text-xs font-bold text-white">
+                        {dw.title}
+                      </span>
+                      <span className="text-[10px] font-mono text-gray-500">
+                        {dw.source_id}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-gray-400">
+                      اليوم التشغيلي المغلق:{' '}
+                      <span className="font-mono text-gray-300">{dw.date}</span>
+                    </div>
+                  </div>
+                  <div className="text-left font-mono">
+                    <span className="text-sm font-bold text-emerald-400">
+                      +{Number(dw.amount).toFixed(2)}
+                    </span>
+                    <span className="text-[10px] text-gray-500 block">ج.م</span>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

@@ -33,10 +33,10 @@ import {
     MoreVertical,
     Edit,
     Trash2,
-    UserX,
-    Sparkles
+    UserX
 } from 'lucide-react';
 import { SettlementStudio } from './settlement/SettlementStudio';
+import { BarberPay, type BarberPayPeriod } from './settlement/BarberPay';
 import {
     AdvanceRecord,
     DeductionRecord,
@@ -201,6 +201,9 @@ const EmployeeDetailsPage: React.FC<EmployeeDetailsPageProps> = ({ employee, isD
     // Settlement Studio State
     const [isSettlementStudioOpen, setIsSettlementStudioOpen] = useState(false);
 
+    const [barberReview, setBarberReview] = useState<{ period: BarberPayPeriod; openHistory?: boolean } | null>(null);
+    const [barberPayRefresh, setBarberPayRefresh] = useState(0);
+
     // Overtime State
     const [overtimes, setOvertimes] = useState<OvertimeRecord[]>([]);
     const [overtimePagination, setOvertimePagination] = useState(EMPTY_PAGINATION);
@@ -330,6 +333,7 @@ const EmployeeDetailsPage: React.FC<EmployeeDetailsPageProps> = ({ employee, isD
         is_deleted: data.is_deleted,
         employmentDate: data.created_at?.split('T')[0] || employee.employmentDate,
         baseSalary: data.base_salary || 0,
+        dailyWage: data.daily_wage || 0,
         commission_wallet_balance: data.commission_wallet_balance || 0,
         lastNetPaid: employee.lastNetPaid,
         lastPayDate: employee.lastPayDate,
@@ -1232,14 +1236,17 @@ const EmployeeDetailsPage: React.FC<EmployeeDetailsPageProps> = ({ employee, isD
 
                     {/* Center Metric Strip (Desktop & Tablet) */}
                     <div className="hidden lg:flex items-center gap-5 px-4 py-2 rounded-xl border bg-white/[0.02] border-white/5 shrink-0">
-                        <div className="flex flex-col items-end">
-                            <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">الراتب الأساسي</span>
-                            <span className={`font-mono text-xs font-bold ${isDarkMode ? 'text-gray-200' : 'text-gray-800'}`}>
-                                {employeeProfile.baseSalary.toLocaleString()} <span className="text-[9px] font-sans opacity-60">ج.م</span>
-                            </span>
-                        </div>
-
-                        <div className={`w-[1px] h-6 ${isDarkMode ? 'bg-white/10' : 'bg-black/10'}`} />
+                        {employeeProfile.role !== 'BARBER' && (
+                            <>
+                                <div className="flex flex-col items-end">
+                                    <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">الراتب الأساسي</span>
+                                    <span className={`font-mono text-xs font-bold ${isDarkMode ? 'text-gray-200' : 'text-gray-800'}`}>
+                                        {employeeProfile.baseSalary.toLocaleString()} <span className="text-[9px] font-sans opacity-60">ج.م</span>
+                                    </span>
+                                </div>
+                                <div className={`w-[1px] h-6 ${isDarkMode ? 'bg-white/10' : 'bg-black/10'}`} />
+                            </>
+                        )}
 
                         <div className="flex flex-col items-end">
                             <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider">الرصيد الحالي</span>
@@ -1282,17 +1289,19 @@ const EmployeeDetailsPage: React.FC<EmployeeDetailsPageProps> = ({ employee, isD
                         )}
 
                         {/* Studio Entry Action Button */}
-                        <button
-                            onClick={() => setIsSettlementStudioOpen(true)}
-                            className="h-9 px-3.5 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 flex items-center gap-2 cursor-pointer bg-gradient-to-r from-[#1C1D24] via-[#14151B] to-[#0E0F14] hover:from-[#262832] hover:to-[#171822] text-[#F8FAFC] border border-[#C5A880]/30 hover:border-[#C5A880]/60 ring-1 ring-white/5"
-                            title="استوديو التسويات المالية - فتح دفتر الأستاذ والمطابقة"
-                        >
-                            <span className="w-2 h-2 rounded-full bg-[#8B0000] animate-pulse" />
-                            <span className="font-serif tracking-wide">استوديو التسوية</span>
-                            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/5 text-[#C5A880] border border-white/10 hidden md:inline">
-                                STUDIO
-                            </span>
-                        </button>
+                        {employeeProfile.role !== 'BARBER' && (
+                            <button
+                                onClick={() => setIsSettlementStudioOpen(true)}
+                                className="h-9 px-3.5 rounded-xl text-xs font-bold transition-all shadow-sm active:scale-95 flex items-center gap-2 cursor-pointer bg-gradient-to-r from-[#1C1D24] via-[#14151B] to-[#0E0F14] hover:from-[#262832] hover:to-[#171822] text-[#F8FAFC] border border-[#C5A880]/30 hover:border-[#C5A880]/60 ring-1 ring-white/5"
+                                title="استوديو التسويات المالية - فتح دفتر الأستاذ والمطابقة"
+                            >
+                                <span className="w-2 h-2 rounded-full bg-[#8B0000] animate-pulse" />
+                                <span className="font-serif tracking-wide">استوديو التسوية</span>
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-white/5 text-[#C5A880] border border-white/10 hidden md:inline">
+                                    STUDIO
+                                </span>
+                            </button>
+                        )}
                         <div className="relative">
                             <button
                                 onClick={() => setIsMenuOpen(!isMenuOpen)}
@@ -1417,6 +1426,19 @@ const EmployeeDetailsPage: React.FC<EmployeeDetailsPageProps> = ({ employee, isD
 
             {/* 3. SCROLLABLE CONTENT AREA */}
             <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-6 lg:p-8 w-full overscroll-contain" ref={contentScrollRef}>
+                {employeeProfile.role === 'BARBER' && (
+                    <div className="mb-6">
+                        <BarberPay
+                            employeeId={employeeProfile.id}
+                            name={employeeProfile.name}
+                            dailyWage={employeeProfile.dailyWage}
+                            employmentDate={employeeProfile.employmentDate}
+                            refresh={barberPayRefresh}
+                            onReview={(period, openHistory) => setBarberReview({ period, openHistory })}
+                        />
+                    </div>
+                )}
+                {/* Staff profile controls */}
                 <div className="max-w-7xl mx-auto w-full space-y-6">
 
                     {/* AREA 2 – OPERATIONS & PERFORMANCE WORKSPACE */}
@@ -2850,20 +2872,30 @@ const EmployeeDetailsPage: React.FC<EmployeeDetailsPageProps> = ({ employee, isD
                 </div>
             )}
             {/* Settlement Studio Overlay */}
-            {isSettlementStudioOpen && (
+            {(isSettlementStudioOpen || barberReview) && (
                 <SettlementStudio
                     employee={{
-                        id: employeeProfile.id,
+                        id: Number(employeeProfile.id),
                         name: employeeProfile.name,
+                        phone: employeeProfile.phone,
                         role: employeeProfile.role,
-                        branch_id: employeeProfile.branch_id,
-                        branch_name: employeeProfile.branch_name,
-                        avatar_url: employeeProfile.avatar_url,
-                        base_salary: employeeProfile.base_salary,
+                        branch_id: employeeProfile.branch_id ? Number(employeeProfile.branch_id) : undefined,
+                        branch_name: employeeProfile.branch,
+                        avatar_url: employeeProfile.photoUrl,
+                        base_salary: employeeProfile.baseSalary,
+                        daily_wage: employeeProfile.dailyWage,
                         wallet_balance: employeeProfile.commission_wallet_balance,
                     }}
                     isDarkMode={isDarkMode}
-                    onClose={() => setIsSettlementStudioOpen(false)}
+                    barberReview={barberReview ?? undefined}
+                    onPaymentConfirmed={() => setBarberPayRefresh(version => version + 1)}
+                    onClose={() => {
+                        setIsSettlementStudioOpen(false);
+                        if (barberReview) {
+                            setBarberReview(null);
+                            setBarberPayRefresh(version => version + 1);
+                        }
+                    }}
                 />
             )}
         </>

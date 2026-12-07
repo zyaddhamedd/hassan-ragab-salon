@@ -82,6 +82,7 @@ const EmployeesPage: React.FC<EmployeesPageProps> = ({ isDarkMode, selectedBranc
         is_deleted: e.is_deleted || false,
         employmentDate: e.created_at?.split('T')[0] || getTodayISO(),
         baseSalary: e.base_salary || 0,
+        dailyWage: e.daily_wage || 0,
         commission_wallet_balance: e.commission_wallet_balance || 0,
         lastNetPaid: 0,
         lastPayDate: '---',

@@ -26,6 +26,7 @@ import {
   SettlementRecord,
   SettlementAdjustmentInput,
 } from './settlementTypes';
+import { BarberPayBreakdown, barberPayDate, barberPayMoney, barberPayStatus } from './BarberPay';
 
 interface SettlementDocumentProps {
   preview: PayrollPreviewResponse | null;
@@ -38,6 +39,7 @@ interface SettlementDocumentProps {
   isLoading?: boolean;
   previewError?: string | null;
   onRetryPreview?: () => void;
+  barberPeriod?: { from: string; to: string };
 }
 
 export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
@@ -51,7 +53,53 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
   isLoading = false,
   previewError = null,
   onRetryPreview,
+  barberPeriod,
 }) => {
+  if (barberPeriod) {
+    const net = activeDraft?.summary.net_payable ?? preview?.summary.net_payable;
+    const from = activeDraft?.date_from ?? barberPeriod.from;
+    const to = activeDraft?.date_to ?? barberPeriod.to;
+    return (
+      <section className="barber-pay-review-document" aria-label="بيان التسوية">
+        <div className="barber-pay-review-meta">
+          <p className="barber-pay-review-period">{barberPayDate(from)} — {barberPayDate(to)}</p>
+          {activeDraft && (
+            <span className="barber-pay-status-pill" data-status={activeDraft.status}>
+              {barberPayStatus[activeDraft.status]} · <bdi>#{activeDraft.settlement_number}</bdi>
+            </span>
+          )}
+        </div>
+        {net === undefined ? (
+          <div className="barber-pay-empty" role={previewError ? 'alert' : 'status'}>
+            <span>{previewError || 'جارٍ تحميل بيان التسوية…'}</span>
+            {previewError && <button className="barber-pay-secondary" type="button" onClick={onRetryPreview}>إعادة المحاولة</button>}
+          </div>
+        ) : (
+          <>
+            <div className="barber-pay-review-summary">
+              <div className="barber-pay-net">
+                <p className="barber-pay-net-label"><Wallet size={15} strokeWidth={1.7} aria-hidden="true" /> صافي المستحق</p>
+                <div className={`barber-pay-net-amount ${net < 0 ? 'is-negative' : ''}`}>
+                  <bdi data-barber-pay-net={net}>{barberPayMoney(net)}</bdi> <span>ج.م</span>
+                </div>
+              </div>
+              <BarberPayBreakdown preview={preview} record={activeDraft} />
+            </div>
+            {activeDraft?.is_absorbed && <p className="barber-pay-review-details">تم ترحيل الرصيد إلى <bdi>#{activeDraft.absorbed_by_settlement_number}</bdi></p>}
+            {activeDraft?.cancellation_reason && <p className="barber-pay-review-details">سبب الإلغاء · {activeDraft.cancellation_reason}</p>}
+            <div style={{ marginTop: '10px' }}>
+              <button type="button" className="barber-pay-text-button" onClick={onOpenSourceInspector}
+                disabled={Boolean(activeDraft && !activeDraft.allocated_items)}>
+                <FileText size={15} aria-hidden="true" />
+                <span>عرض المصادر المالية</span>
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+    );
+  }
+
   // 1. Error state — show clear, actionable, retryable state instead of an infinite skeleton
   if (previewError && !activeDraft) {
     return (
@@ -193,12 +241,49 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
   const branchName = activeDraft ? activeDraft.branch_name : preview?.meta?.home_branch || 'الفرع الرئيسي';
   const dateFrom = activeDraft ? activeDraft.date_from : preview?.meta?.date_from || '';
   const dateTo = activeDraft ? activeDraft.date_to : preview?.meta?.date_to || '';
-  const daysInPeriod = activeDraft ? 15 : preview?.meta?.days_in_period || 0;
+  const daysInPeriod = activeDraft ? (preview?.meta?.days_in_period || 15) : preview?.meta?.days_in_period || 0;
 
-  // Commissions
+  const isBarber =
+    preview?.meta?.employee_type === 'BARBER' || Boolean(preview?.barber_compensation);
+  const barberComp = preview?.barber_compensation;
+  const monthlyBonusInfo = barberComp?.monthly_bonus;
+
+  // Commissions & Barber Compensation
   const barberCommissions = isApproved
     ? activeDraft?.summary?.total_barber_commission ?? 0
     : preview?.summary?.barber_commissions ?? activeDraft?.summary?.total_barber_commission ?? 0;
+
+  const dailyProductionCommissions =
+    preview?.summary?.daily_production_commissions ??
+    barberComp?.daily_production_commissions ??
+    barberCommissions;
+
+  const eligibleServiceProduction =
+    preview?.summary?.eligible_service_production ??
+    barberComp?.total_eligible_production_in_window ??
+    0;
+
+  const configuredDailyWage =
+    barberComp?.configured_daily_wage ??
+    preview?.fixed_salary_info?.configured_daily_wage ??
+    0;
+
+  const eligibleAttendanceDays =
+    barberComp?.eligible_attendance_days ??
+    preview?.fixed_salary_info?.eligible_attendance_days ??
+    0;
+
+  const dailyWagesEarned = isApproved
+    ? activeDraft?.summary?.base_salary_allocated ?? preview?.summary?.daily_wages ?? 0
+    : preview?.summary?.daily_wages ?? barberComp?.earned_daily_wages ?? 0;
+
+  const monthlyBonusPayable =
+    preview?.summary?.monthly_production_bonus ??
+    monthlyBonusInfo?.payable_bonus_amount ??
+    0;
+
+  const monthlyBonusProvisional = monthlyBonusInfo?.provisional_bonus_amount ?? 0;
+  const monthlyBonusStatus = monthlyBonusInfo?.status || 'PROVISIONAL';
 
   const assistantCommissions = isApproved
     ? activeDraft?.summary?.total_assistant_commission ?? 0
@@ -220,24 +305,28 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
   const totalManualAdditions = isApproved
     ? activeDraft?.summary?.total_manual_additions ?? 0
     : adjustments
-        .filter((a) => a.is_addition && Number(a.amount) > 0)
-        .reduce((sum, a) => sum + Number(a.amount), 0);
+      .filter((a) => a.is_addition && Number(a.amount) > 0)
+      .reduce((sum, a) => sum + Number(a.amount), 0);
 
   const totalManualDeductions = isApproved
     ? activeDraft?.summary?.total_manual_deductions ?? 0
     : adjustments
-        .filter((a) => !a.is_addition && Number(a.amount) > 0)
-        .reduce((sum, a) => sum + Number(a.amount), 0);
+      .filter((a) => !a.is_addition && Number(a.amount) > 0)
+      .reduce((sum, a) => sum + Number(a.amount), 0);
 
-  // Manager base salary
+  // Manager base salary (for non-barbers) or earned daily wages (for barbers)
   const baseSalary = isApproved
     ? activeDraft?.summary?.base_salary_allocated ?? 0
-    : Number(baseSalaryAllocated || 0);
+    : isBarber
+      ? dailyWagesEarned
+      : Number(baseSalaryAllocated || 0);
 
-  // Total Gross Earnings
+  // Total Gross Earnings — keep backend calculation authoritative
   const totalGross = isApproved
     ? activeDraft?.summary?.total_gross_earnings ?? 0
-    : Number((totalCommissions + overtime + baseSalary + totalManualAdditions).toFixed(2));
+    : isBarber && preview?.summary?.gross_earnings !== undefined
+      ? Number(((preview.summary.gross_earnings || 0) + totalManualAdditions).toFixed(2))
+      : Number((totalCommissions + overtime + baseSalary + totalManualAdditions).toFixed(2));
 
   // Deductions & Advances
   const advances = isApproved
@@ -255,21 +344,30 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
   const totalDeductions = isApproved
     ? activeDraft?.summary?.total_deductions ?? 0
     : Number(
-        (
-          advances +
-          commissionWithdrawals +
-          adminDeductions +
-          totalManualDeductions
-        ).toFixed(2)
-      );
+      (
+        advances +
+        commissionWithdrawals +
+        adminDeductions +
+        totalManualDeductions
+      ).toFixed(2)
+    );
 
   const carriedBalance = isApproved
     ? activeDraft?.summary?.carried_balance_applied ?? 0
     : preview?.summary?.carried_balance_applied ?? activeDraft?.summary?.carried_balance_applied ?? 0;
 
+  // Authoritative Net Payable — use backend preview.summary.net_payable for barbers so we never double-count or recalculate
   const finalNetPayable = isApproved
     ? activeDraft?.summary?.net_payable ?? 0
-    : Number((totalGross - totalDeductions + carriedBalance).toFixed(2));
+    : isBarber && preview?.summary?.net_payable !== undefined
+      ? Number(
+        (
+          (preview.summary.net_payable || 0) +
+          totalManualAdditions -
+          totalManualDeductions
+        ).toFixed(2)
+      )
+      : Number((totalGross - totalDeductions + carriedBalance).toFixed(2));
 
   const isDebt = finalNetPayable < 0;
 
@@ -280,6 +378,8 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
 
   const totalOpsCount =
     (preview?.line_items?.commissions?.length || 0) +
+    (preview?.line_items?.daily_wages?.length || 0) +
+    (preview?.line_items?.monthly_bonuses?.length || 0) +
     (preview?.line_items?.advances?.length || 0) +
     (preview?.line_items?.commission_withdrawals?.length || 0) +
     (preview?.line_items?.deductions?.length || 0) +
@@ -323,21 +423,20 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
             <div className="text-left sm:self-start">
               {activeDraft ? (
                 <div
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                    activeDraft.status === 'APPROVED'
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${activeDraft.status === 'APPROVED'
                       ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
                       : activeDraft.status === 'DRAFT'
-                      ? 'bg-blue-50 text-blue-800 border-blue-300'
-                      : 'bg-gray-100 text-gray-800 border-gray-300'
-                  }`}
+                        ? 'bg-blue-50 text-blue-800 border-blue-300'
+                        : 'bg-gray-100 text-gray-800 border-gray-300'
+                    }`}
                 >
                   <Hash size={12} />
                   <span>
                     {activeDraft.status === 'APPROVED'
                       ? 'معتمدة ومقفلة'
                       : activeDraft.status === 'DRAFT'
-                      ? 'مسودة رسمية'
-                      : activeDraft.status}
+                        ? 'مسودة رسمية'
+                        : activeDraft.status}
                   </span>
                   <span className="font-mono">#{activeDraft.settlement_number}</span>
                 </div>
@@ -380,6 +479,11 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
               </span>
               <span className="text-[11px] text-gray-600 block mt-0.5">
                 {daysInPeriod} يوماً عمل
+                {preview?.meta?.already_settled_items_excluded_count ? (
+                  <span className="block text-[10px] text-amber-800 font-semibold mt-0.5">
+                    • استبعاد {preview.meta.already_settled_items_excluded_count} عملية مُسوّاة سابقاً
+                  </span>
+                ) : null}
               </span>
             </div>
             <div className="col-span-2 sm:col-span-1">
@@ -400,81 +504,240 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
             </div>
           </div>
 
-          {/* ── SECTION 1: GROSS EARNINGS ─────────────────────────────────── */}
+          {/* ── SECTION 1: GROSS EARNINGS / BARBER PREMIUM SCORECARD ──────── */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between pb-1 border-b border-[#E3DCCE]">
               <span className="text-xs font-bold text-[#1F2937] flex items-center gap-1.5">
                 <PlusCircle size={14} className="text-emerald-700" />
-                المستحقات والأرباح المكتسبة
+                {isBarber
+                  ? 'بطاقة الأرباح والمستحقات الإنتاجية للمصفف'
+                  : 'المستحقات والأرباح المكتسبة'}
               </span>
+              {isBarber && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#191C21] text-[#C5A880]">
+                  نظام شرائح الإنتاج الذكي
+                </span>
+              )}
             </div>
 
             <div className="divide-y divide-[#EFECE4] text-xs font-medium">
-              {/* Barber Services */}
-              <div className="py-2 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Scissors size={13} className="text-gray-500" />
-                  <span className="text-[#2A2E35]">عمولات الخدمات الأساسية (حلاقة وتصفيف)</span>
-                </div>
-                <span className="font-mono font-bold text-[#111317] tabular-nums">
-                  +{barberCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                  <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
-                </span>
-              </div>
-
-              {/* Assistant Commissions */}
-              {assistantCommissions > 0 && (
-                <div className="py-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <UserCheck size={13} className="text-gray-500" />
-                    <span className="text-[#2A2E35]">عمولات المساعد (مساعد خدمات)</span>
+              {isBarber ? (
+                <>
+                  {/* 1. Barber Daily Wages: eligible days × configured daily wage */}
+                  <div className="py-2.5 flex items-center justify-between bg-[#F8F6EE] px-2.5 rounded-lg">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Calendar size={13} className="text-[#8B0000]" />
+                        <span className="text-[#111317] font-bold">اليوميات الثابتة المكتسبة</span>
+                      </div>
+                      <span className="text-[11px] text-[#6B7280] block pr-5 font-mono">
+                        {eligibleAttendanceDays} يوم حضور مغلق × {Number(configuredDailyWage).toLocaleString('en-US')} ج.م
+                      </span>
+                    </div>
+                    <span className="font-mono font-bold text-[#111317] tabular-nums">
+                      +{dailyWagesEarned.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                      <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                    </span>
                   </div>
-                  <span className="font-mono font-bold text-[#111317] tabular-nums">
-                    +{assistantCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                    <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
-                  </span>
-                </div>
-              )}
 
-              {/* Product Commissions */}
-              {(productCommissions > 0 || barberCommissions === 0) && (
-                <div className="py-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ShoppingBag size={13} className="text-gray-500" />
-                    <span className="text-[#2A2E35]">عمولات مبيعات المنتجات</span>
+                  {/* 2. Daily Production Commissions */}
+                  <div className="py-2.5 flex items-center justify-between px-1">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Scissors size={13} className="text-[#8B0000]" />
+                        <span className="text-[#2A2E35] font-bold">عمولات الإنتاج اليومي (شرائح 5% و 10%)</span>
+                      </div>
+                      <span className="text-[11px] text-[#6B7280] block pr-5">
+                        إجمالي الإنتاج الصافي المؤهل بالفترة:{' '}
+                        <strong className="font-mono text-[#111317]">
+                          {Number(eligibleServiceProduction).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
+                        </strong>
+                      </span>
+                    </div>
+                    <span className="font-mono font-bold text-[#111317] tabular-nums">
+                      +{dailyProductionCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                      <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                    </span>
                   </div>
-                  <span className="font-mono font-bold text-[#111317] tabular-nums">
-                    +{productCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                    <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
-                  </span>
-                </div>
-              )}
 
-              {/* Overtime */}
-              {overtime > 0 && (
-                <div className="py-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Clock size={13} className="text-gray-500" />
-                    <span className="text-[#2A2E35]">الأوفر تايم الإضافي المعتمد</span>
+                  {/* 3. Monthly Production Bonus (Payable vs Provisional vs Already Settled) */}
+                  <div
+                    className={`py-2.5 px-2.5 rounded-lg flex items-center justify-between ${monthlyBonusStatus === 'PAYABLE' && monthlyBonusPayable > 0
+                        ? 'bg-emerald-50/80 border border-emerald-200'
+                        : 'bg-[#F4F0E6]/70 border border-[#E5DFCE]'
+                      }`}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Sparkles size={13} className="text-[#8B0000]" />
+                        <span className="text-[#111317] font-bold">
+                          حافز الإنتاج الشهري ({monthlyBonusInfo?.month_key || dateTo.slice(0, 7)})
+                        </span>
+                        {monthlyBonusStatus === 'PAYABLE' ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            مستحق للصرف الآن
+                          </span>
+                        ) : monthlyBonusStatus === 'ALREADY_SETTLED' ? (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800 border border-blue-300">
+                            تمت تسويته مسبقاً
+                          </span>
+                        ) : (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                            مؤقت • غير مدرج في الصافي الحالي
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[11px] text-[#6B7280] block pr-5">
+                        إنتاج الشهر التراكمي:{' '}
+                        <strong className="font-mono text-[#111317]">
+                          {Number(monthlyBonusInfo?.monthly_production || 0).toLocaleString('en-US')} ج.م
+                        </strong>
+                        {' • '}
+                        {monthlyBonusInfo?.current_tier === 'TIER_3_70K'
+                          ? 'الشريحة القصوى 70,000+ ج.م (2,000 ج.م)'
+                          : monthlyBonusInfo?.current_tier === 'TIER_2_60K'
+                            ? 'الشريحة الثانية 60,000+ ج.م (1,500 ج.م)'
+                            : monthlyBonusInfo?.current_tier === 'TIER_1_50K'
+                              ? 'الشريحة الأولى 50,000+ ج.م (1,000 ج.م)'
+                              : 'دون شريحة الحافز (أقل من 50,000 ج.م)'}
+                      </span>
+                    </div>
+
+                    <div className="text-left">
+                      {monthlyBonusStatus === 'PAYABLE' ? (
+                        <span className="font-mono font-bold text-emerald-800 tabular-nums">
+                          +{monthlyBonusPayable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                          <span className="text-[10px] font-sans font-normal">ج.م</span>
+                        </span>
+                      ) : monthlyBonusStatus === 'ALREADY_SETTLED' ? (
+                        <span className="font-mono font-bold text-gray-500 tabular-nums">
+                          0.00 <span className="text-[10px] font-sans font-normal">ج.م</span>
+                        </span>
+                      ) : (
+                        <div className="text-left">
+                          <span className="font-mono font-bold text-amber-800 tabular-nums block">
+                            {monthlyBonusProvisional.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                            <span className="text-[10px] font-sans font-normal">ج.م (مؤقت)</span>
+                          </span>
+                          <span className="text-[9px] text-amber-700 block">
+                            يُستحق بعد إغلاق كامل أيام الشهر
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <span className="font-mono font-bold text-[#111317] tabular-nums">
-                    +{overtime.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                    <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
-                  </span>
-                </div>
-              )}
 
-              {/* Manager Allocated Fixed Salary */}
-              <div className="py-2 flex items-center justify-between bg-[#F8F6EE] px-2.5 rounded-lg">
-                <div className="flex items-center gap-2">
-                  <Calendar size={13} className="text-[#8B0000]" />
-                  <span className="text-[#111317] font-bold">الراتب الأساسي المعتمد من الإدارة</span>
-                </div>
-                <span className="font-mono font-bold text-[#111317] tabular-nums">
-                  +{baseSalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                  <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
-                </span>
-              </div>
+                  {/* Assistant Commissions (if barber also assisted) */}
+                  {assistantCommissions > 0 && (
+                    <div className="py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <UserCheck size={13} className="text-gray-500" />
+                        <span className="text-[#2A2E35]">عمولات المساعد (مساعد خدمات)</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#111317] tabular-nums">
+                        +{assistantCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Product Commissions */}
+                  {productCommissions > 0 && (
+                    <div className="py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <ShoppingBag size={13} className="text-gray-500" />
+                        <span className="text-[#2A2E35]">عمولات مبيعات المنتجات (مستقلة)</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#111317] tabular-nums">
+                        +{productCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Overtime */}
+                  {overtime > 0 && (
+                    <div className="py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Clock size={13} className="text-gray-500" />
+                        <span className="text-[#2A2E35]">الأوفر تايم الإضافي المعتمد</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#111317] tabular-nums">
+                        +{overtime.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                      </span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {/* Barber Services (Legacy / Non-Barber) */}
+                  <div className="py-2 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Scissors size={13} className="text-gray-500" />
+                      <span className="text-[#2A2E35]">عمولات الخدمات الأساسية (حلاقة وتصفيف)</span>
+                    </div>
+                    <span className="font-mono font-bold text-[#111317] tabular-nums">
+                      +{barberCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                      <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                    </span>
+                  </div>
+
+                  {/* Assistant Commissions */}
+                  {assistantCommissions > 0 && (
+                    <div className="py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <UserCheck size={13} className="text-gray-500" />
+                        <span className="text-[#2A2E35]">عمولات المساعد (مساعد خدمات)</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#111317] tabular-nums">
+                        +{assistantCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Product Commissions */}
+                  {(productCommissions > 0 || barberCommissions === 0) && (
+                    <div className="py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <ShoppingBag size={13} className="text-gray-500" />
+                        <span className="text-[#2A2E35]">عمولات مبيعات المنتجات</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#111317] tabular-nums">
+                        +{productCommissions.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Overtime */}
+                  {overtime > 0 && (
+                    <div className="py-2 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <Clock size={13} className="text-gray-500" />
+                        <span className="text-[#2A2E35]">الأوفر تايم الإضافي المعتمد</span>
+                      </div>
+                      <span className="font-mono font-bold text-[#111317] tabular-nums">
+                        +{overtime.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Manager Allocated Fixed Salary */}
+                  <div className="py-2 flex items-center justify-between bg-[#F8F6EE] px-2.5 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <Calendar size={13} className="text-[#8B0000]" />
+                      <span className="text-[#111317] font-bold">الراتب الأساسي المعتمد من الإدارة</span>
+                    </div>
+                    <span className="font-mono font-bold text-[#111317] tabular-nums">
+                      +{baseSalary.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                      <span className="text-[10px] font-sans font-normal text-gray-500">ج.م</span>
+                    </span>
+                  </div>
+                </>
+              )}
 
               {/* Manual Additions */}
               {adjustments
@@ -497,7 +760,7 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
 
             {/* Total Gross Row */}
             <div className="pt-2 flex items-center justify-between font-bold text-xs bg-[#EFECE4] px-3 py-2 rounded-lg">
-              <span className="text-[#1F2937]">إجمالي المستحقات المكتسبة</span>
+              <span className="text-[#1F2937]">إجمالي المستحقات المكتسبة (الداخلة في الصافي)</span>
               <span className="font-mono text-sm text-[#0F3823] tabular-nums">
                 +{totalGross.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
                 <span className="text-[10px] font-sans font-normal text-gray-600">ج.م</span>
@@ -584,11 +847,10 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
 
           {/* ── SECTION 3: CARRIED PROVENANCE ─────────────────────────────── */}
           {carriedBalance !== 0 && (
-            <div className={`p-3 rounded-xl border text-xs ${
-              carriedBalance < 0
+            <div className={`p-3 rounded-xl border text-xs ${carriedBalance < 0
                 ? 'bg-rose-50/80 border-rose-200 text-rose-950'
                 : 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
-            }`}>
+              }`}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <ShieldCheck size={15} className={carriedBalance < 0 ? 'text-rose-700' : 'text-emerald-700'} />
@@ -603,8 +865,8 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
                       {preview?.meta?.absorbed_settlements && preview.meta.absorbed_settlements.length > 0
                         ? preview.meta.absorbed_settlements.map((s) => s.settlement_number || `#${s.id}`).join('، ')
                         : absorbedSettlementIds.length > 0
-                        ? absorbedSettlementIds.map((id) => `#${id}`).join('، ')
-                        : 'المعتمدة'}
+                          ? absorbedSettlementIds.map((id) => `#${id}`).join('، ')
+                          : 'المعتمدة'}
                     </span>
                   </div>
                 </div>
@@ -619,11 +881,10 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
 
           {/* ── SECTION 4: UNMISTAKABLE NET PAYABLE TOTAL ─────────────────── */}
           <div
-            className={`p-5 sm:p-6 rounded-2xl border transition-all duration-300 relative overflow-hidden ${
-              isDebt
+            className={`p-5 sm:p-6 rounded-2xl border transition-all duration-300 relative overflow-hidden ${isDebt
                 ? 'bg-[#FFF2F2] border-[#8B0000]/30 text-[#8B0000]'
                 : 'bg-[#F2F7F2] border-emerald-800/25 text-[#0F3823]'
-            }`}
+              }`}
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 relative z-10">
               <div className="space-y-0.5">
@@ -639,9 +900,8 @@ export const SettlementDocument: React.FC<SettlementDocumentProps> = ({
 
               <div className="flex items-baseline gap-1.5 self-end sm:self-center">
                 <span
-                  className={`font-mono text-3xl sm:text-4xl font-black tracking-tight tabular-nums ${
-                    isDebt ? 'text-[#8B0000]' : 'text-[#065F46]'
-                  }`}
+                  className={`font-mono text-3xl sm:text-4xl font-black tracking-tight tabular-nums ${isDebt ? 'text-[#8B0000]' : 'text-[#065F46]'
+                    }`}
                 >
                   {isDebt ? '' : '+'}
                   {finalNetPayable.toLocaleString(undefined, {

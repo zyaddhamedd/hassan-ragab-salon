@@ -28,6 +28,7 @@ class Employee(db.Model):
     branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=False)
     
     base_salary = db.Column(db.Float, default=0.0, nullable=False)
+    daily_wage = db.Column(db.Numeric(10, 2), default=0.0, server_default='0.00', nullable=False)
     commission_wallet_balance = db.Column(db.Float, default=0.0, nullable=False)  # Cumulative commission wallet
     is_active = db.Column(db.Boolean, default=True, nullable=False)
     
@@ -50,6 +51,7 @@ class Employee(db.Model):
             'branch_id': self.branch_id,
             'branch_name': self.branch.name if self.branch else None,
             'base_salary': self.base_salary,
+            'daily_wage': float(self.daily_wage or 0.0),
             'commission_wallet_balance': self.commission_wallet_balance or 0.0,
             'is_active': self.is_active,
             'status': self.status.value,

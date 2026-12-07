@@ -21,6 +21,7 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
     hireDate: getTodayISO(),
     status: 'نشط' as EmployeeStatus,
     baseSalary: '',
+    dailyWage: '',
     notes: ''
   });
 
@@ -72,6 +73,7 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
         hireDate: employeeToEdit.employmentDate,
         status: (employeeToEdit.status === 'نشط' || employeeToEdit.status === 'موقوف') ? employeeToEdit.status : 'نشط',
         baseSalary: employeeToEdit.baseSalary?.toString() || '',
+        dailyWage: employeeToEdit.dailyWage !== undefined ? employeeToEdit.dailyWage.toString() : '',
         notes: ''
       });
 
@@ -149,6 +151,18 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
   const handleSave = async () => {
     if (!formData.name || !formData.phone || !formData.branch_id) return;
 
+    const parsedBaseSalary = formData.baseSalary ? parseFloat(formData.baseSalary) : 0;
+    const parsedDailyWage = formData.role === 'BARBER' && formData.dailyWage ? parseFloat(formData.dailyWage) : 0;
+
+    if (isNaN(parsedBaseSalary) || parsedBaseSalary < 0) {
+      setErrorMsg('الراتب الأساسي لا يمكن أن يكون قيمة سالبة');
+      return;
+    }
+    if (formData.role === 'BARBER' && (isNaN(parsedDailyWage) || parsedDailyWage < 0)) {
+      setErrorMsg('اليومية الثابتة لا يمكن أن تكون قيمة سالبة');
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg(null);
 
@@ -166,7 +180,10 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
         formDataPayload.append('phone', formData.phone);
         formDataPayload.append('branch_id', formData.branch_id);
         formDataPayload.append('role', formData.role);
-        formDataPayload.append('base_salary', formData.baseSalary || '0');
+        formDataPayload.append('base_salary', String(parsedBaseSalary));
+        if (formData.role === 'BARBER') {
+          formDataPayload.append('daily_wage', String(parsedDailyWage));
+        }
         formDataPayload.append('is_active', formData.status === 'نشط' ? 'true' : 'false');
         formDataPayload.append('status', formData.status === 'نشط' ? 'ACTIVE' : 'SUSPENDED'); // Enum for backend
 
@@ -190,7 +207,8 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
           phone: formData.phone,
           branch_id: parseInt(formData.branch_id),
           role: formData.role,
-          base_salary: parseFloat(formData.baseSalary) || 0,
+          base_salary: parsedBaseSalary,
+          ...(formData.role === 'BARBER' ? { daily_wage: parsedDailyWage } : {}),
           is_active: formData.status === 'نشط',
           status: formData.status === 'نشط' ? 'ACTIVE' : 'SUSPENDED'
         };
@@ -217,6 +235,7 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
         status: formData.status,
         employmentDate: formData.hireDate,
         baseSalary: saved.base_salary,
+        dailyWage: saved.daily_wage ?? parsedDailyWage,
         photoUrl: saved.image_url ? `${import.meta.env.VITE_API_URL || 'http://localhost:5001'}/uploads/${saved.image_url.replace(/\\/g, '/')}` : undefined,
         lastNetPaid: employeeToEdit?.lastNetPaid || 0,
         lastPayDate: employeeToEdit?.lastPayDate || '---',
@@ -376,6 +395,39 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
                 </div>
               </div>
 
+              {/* DAILY WAGE INPUT (BARBER ONLY) */}
+              {formData.role === 'BARBER' && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className={`text-[10px] font-bold uppercase tracking-widest mr-1 ${isDarkMode ? 'text-[#E6D690]' : 'text-gray-700'}`}>
+                      اليومية الثابتة
+                    </label>
+                    <span className={`text-[9px] font-bold ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
+                      لكل يوم حضور مغلق
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <CreditCard size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-[#E6D690]' : 'text-gray-500'}`} />
+                    <input
+                      type="number"
+                      min="0"
+                      step="10"
+                      value={formData.dailyWage}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '' || parseFloat(raw) >= 0) {
+                          setFormData({ ...formData, dailyWage: raw });
+                        }
+                      }}
+                      placeholder="0.00"
+                      className={`w-full pr-12 pl-20 py-4 rounded-2xl border text-sm font-mono font-bold outline-none transition-all ${isDarkMode ? 'bg-[#0B0B0B] border-white/10 text-white focus:border-[#E6D690]/50' : 'bg-gray-50 border-gray-200 text-gray-900 focus:border-[#E53935]/40'
+                        }`}
+                    />
+                    <span className={`absolute left-4 top-1/2 -translate-y-1/2 text-[10px] font-bold ${isDarkMode ? 'text-[#E6D690]' : 'text-gray-500'}`}>ج.م (EGP)</span>
+                  </div>
+                </div>
+              )}
+
               {/* BASE SALARY INPUT */}
               <div className="space-y-2">
                 <label className={`text-[10px] font-bold uppercase tracking-widest mr-1 ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>الراتب الأساسي</label>
@@ -383,8 +435,14 @@ const AddEmployeePage: React.FC<AddEmployeePageProps> = ({ isDarkMode, onSave, o
                   <CreditCard size={16} className={`absolute right-4 top-1/2 -translate-y-1/2 ${isDarkMode ? 'text-gray-600' : 'text-gray-400'}`} />
                   <input
                     type="number"
+                    min="0"
                     value={formData.baseSalary}
-                    onChange={(e) => setFormData({ ...formData, baseSalary: e.target.value })}
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === '' || parseFloat(raw) >= 0) {
+                        setFormData({ ...formData, baseSalary: raw });
+                      }
+                    }}
                     placeholder="0.00"
                     className={`w-full pr-12 pl-16 py-4 rounded-2xl border text-sm font-bold outline-none transition-all ${isDarkMode ? 'bg-[#0B0B0B] border-white/5 text-white focus:border-[#E53935]/40' : 'bg-gray-50 border-gray-200 text-gray-900 focus:border-[#E53935]/40'
                       }`}

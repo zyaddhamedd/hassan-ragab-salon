@@ -1,24 +1,25 @@
 /* The new image is absent from print layout. Existing text/receipt assets remain. */
-html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand] > [data-omar-cashier-header-logo] {
+html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand]>[data-omar-cashier-header-logo] {
   display: none;
 }
+
 @media screen {
   html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand] {
-    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding-left: 6px;
   }
-  html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand] > h1,
-  html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand] > span {
-    visibility: hidden;
+
+  html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand]>h1,
+  html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand]>span {
+    display: none;
   }
-  html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand] > [data-omar-cashier-header-logo] {
+
+  html[data-omar-mini-theme="foundation"] [data-omar-mini-pos="cashier"] [data-omar-cashier-header-brand]>[data-omar-cashier-header-logo] {
     display: block;
-    position: absolute;
-    right: 0;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 38px;
+    height: clamp(48px, 3.5vw, 56px);
     width: auto;
-    max-width: 130px;
     object-fit: contain;
   }
 }
