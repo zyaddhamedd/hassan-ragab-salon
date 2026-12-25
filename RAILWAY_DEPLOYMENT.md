@@ -118,6 +118,62 @@ Before pushing commits to trigger Railway builds:
 
 ---
 
+## 3A. One-Time Hassan Railway Account Setup
+
+Run this command manually from inside the Railway backend container. It is not part of deployment, startup, or migrations.
+
+```bash
+# Read-only preview
+flask --app hr_production setup-hassan-railway
+
+# Apply; prompts hide and confirm passwords for newly created accounts
+flask --app hr_production setup-hassan-railway --apply
+```
+
+The Mini login screen accepts the exact login email submitted to the backend. The display names `كاشير١` and `كاشير٢` are employee/account names; they are not automatically accepted as identifiers. The apply command prompts for two separate login emails. Each cashier should type the email entered during setup for that cashier.
+
+---
+
+## Customer CSV Import
+
+The customer importer is manual and is never run during deployment or migrations.
+It reads CSV exported from the Customers table and writes only new valid customers.
+
+From Railway, use SSH stdin to avoid storing the CSV in the repository or deployment:
+
+```bash
+cat /local/path/customer.csv | railway ssh -p <PROJECT> -e <ENVIRONMENT> -s <BACKEND_SERVICE> python3 import_customers_csv.py -
+```
+
+If the backend Console requires a file path instead, place a private CSV outside Git and run:
+
+```bash
+python3 import_customers_csv.py /private/path/customer.csv
+python3 import_customers_csv.py /private/path/customer.csv --apply
+```
+
+The first command is always a Dry Run. `--apply` is the only write mode.
+The script uses `DATABASE_URL`, normalizes Egyptian phone formats, requires an exact existing branch
+name, skips missing/invalid rows, duplicates, and name conflicts, and relies on `(branch_id, phone)`
+uniqueness for rerun safety.
+
+To preview the historical visit count and last-visit date for customers already imported from the
+sheet, use a separate mode:
+
+```bash
+python3 import_customers_csv.py /private/path/customer.csv --sync-visit-history
+python3 import_customers_csv.py /private/path/customer.csv --sync-visit-history --apply
+```
+
+The preview is read-only. Apply sets a per-customer historical baseline once; reruns report matching
+baselines without incrementing them. Paid invoices recorded after the customer's creation remain
+counted on top of that baseline, and the displayed last visit is the later of the imported date and
+those newer paid invoices. This stores no fake invoices; individual imported visit details are not
+created. Apply skips missing/invalid data, duplicate sheet rows, unmatched customers, and conflicts
+for manual review.
+
+---
+
 ## 4. Post-Deployment Smoke-Test Checklist
 
 Perform these tests immediately after the services report **Active**:
