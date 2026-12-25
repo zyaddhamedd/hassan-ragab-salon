@@ -9,6 +9,7 @@ from pathlib import Path
 
 from flask import Flask
 from flask_migrate import Migrate, upgrade
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 import sys
@@ -166,7 +167,7 @@ class ManualAttendanceMigrationPostgresTests(unittest.TestCase):
             connection.execute(text('DELETE FROM attendances'))
 
             head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            self.assertEqual(head, 'aab_manual_attendance_checkin')
+            self.assertEqual(head, ScriptDirectory(str(Path(__file__).resolve().parents[1] / 'migrations')).get_current_head())
 
         admin = User(
             full_name='Migration Admin',
@@ -202,7 +203,58 @@ class ManualAttendanceMigrationPostgresTests(unittest.TestCase):
         with db.engine.begin() as connection:
             self.assertEqual(connection.execute(text('SELECT count(*) FROM attendances')).scalar_one(), 0)
             head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-            self.assertEqual(head, 'aab_manual_attendance_checkin')
+            self.assertEqual(head, ScriptDirectory(str(Path(__file__).resolve().parents[1] / 'migrations')).get_current_head())
+
+    def test_merge_upgrades_both_branches_and_preserves_existing_values(self):
+        migrations = str(Path(__file__).resolve().parents[1] / 'migrations')
+        for starting_revision in ('aac_customer_visit_baseline', 'aad_settlement_receipt_snapshot'):
+            with self.subTest(starting_revision=starting_revision):
+                db.session.remove()
+                with db.engine.begin() as connection:
+                    connection.exec_driver_sql('DROP SCHEMA public CASCADE')
+                    connection.exec_driver_sql('CREATE SCHEMA public')
+                upgrade(directory=migrations, revision=starting_revision)
+
+                with db.engine.begin() as connection:
+                    branch_id = connection.execute(text("""
+                        INSERT INTO branches
+                          (name, city, is_active, is_main_warehouse, allow_discounts, created_at, updated_at)
+                        VALUES ('Merge Test', 'Giza', TRUE, FALSE, TRUE, NOW(), NOW()) RETURNING id
+                    """)).scalar_one()
+                    if starting_revision == 'aac_customer_visit_baseline':
+                        connection.execute(text("""
+                            INSERT INTO customers
+                              (phone, branch_id, is_active, imported_visit_count, created_at, updated_at)
+                            VALUES ('01000000000', :branch, TRUE, 17, NOW(), NOW())
+                        """), {'branch': branch_id})
+                    else:
+                        connection.execute(text("""
+                            INSERT INTO employees
+                              (full_name, employee_type, branch_id, base_salary, daily_wage,
+                               commission_wallet_balance, is_active, is_deleted, status, created_at, updated_at)
+                            VALUES ('Merge Barber', 'BARBER', :branch, 0, 200, 0, TRUE, FALSE, 'ACTIVE', NOW(), NOW())
+                        """), {'branch': branch_id})
+
+                upgrade(directory=migrations, revision='head')
+                upgrade(directory=migrations, revision='head')
+                self.assert_manual_columns()
+                with db.engine.begin() as connection:
+                    self.assertEqual(
+                        connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one(),
+                        ScriptDirectory(migrations).get_current_head(),
+                    )
+                    columns = set(connection.execute(text("""
+                        SELECT table_name, column_name FROM information_schema.columns
+                        WHERE table_schema = 'public'
+                    """)).tuples().all())
+                    self.assertTrue({('employees', 'daily_wage'), ('customers', 'imported_visit_count'),
+                                     ('settlement_payments', 'funding_source'),
+                                     ('settlement_payments', 'receipt_employee_name'),
+                                     ('settlement_payments', 'receipt_remaining_balance')} <= columns)
+                    if starting_revision == 'aac_customer_visit_baseline':
+                        self.assertEqual(connection.execute(text('SELECT imported_visit_count FROM customers')).scalar_one(), 17)
+                    else:
+                        self.assertEqual(connection.execute(text('SELECT daily_wage FROM employees')).scalar_one(), 200)
 
 
 if __name__ == '__main__':

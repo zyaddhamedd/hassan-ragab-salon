@@ -275,7 +275,6 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
         {barberHistory.open ? (
           <div className="barber-pay-history">
             {barberHistory.error && (
-              <div role="alert">
               <div role="alert" className="barber-pay-review-error">
                 <p>{barberHistory.error}</p>
                 <button type="button" className="barber-pay-text-button" onClick={() => barberHistory.onPageChange(barberHistory.page)}>
@@ -283,8 +282,6 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
                 </button>
               </div>
             )}
-            {barberHistory.busy && <p role="status">جارٍ تحميل سجل التسويات…</p>}
-            {!barberHistory.busy && !barberHistory.error && settlementHistory.length === 0 && <p>لا توجد تسويات في السجل.</p>}
             {barberHistory.busy && <p role="status" className="barber-pay-empty">جارٍ تحميل سجل التسويات…</p>}
             {!barberHistory.busy && !barberHistory.error && settlementHistory.length === 0 && (
               <p className="barber-pay-empty">لا توجد تسويات في السجل.</p>
@@ -293,13 +290,10 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
               <button type="button" key={record.id} className="barber-pay-history-record"
                 disabled={busy} aria-current={activeDraft?.id === record.id}
                 onClick={() => onSelectDraftOrHistory(record)}>
-                <span><bdi>#{record.settlement_number}</bdi>
                 <span>
                   <bdi>#{record.settlement_number}</bdi>
                   <small>{barberPayDate(record.date_from)} — {barberPayDate(record.date_to)}</small>
                 </span>
-                <span><bdi>{barberPayMoney(record.summary.net_payable)}</bdi> ج.م
-                  <small>{barberPayStatus[record.status]}</small>
                 <span className="barber-pay-history-end">
                   <span><bdi>{barberPayMoney(record.summary.net_payable)}</bdi> <small style={{ display: 'inline' }}>ج.م</small></span>
                   <span className="barber-pay-status-pill" data-status={record.status}>{barberPayStatus[record.status]}</span>
