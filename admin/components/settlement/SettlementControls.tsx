@@ -18,12 +18,22 @@ import {
   Info,
   ChevronRight,
   ArrowRight,
+  ChevronDown,
 } from 'lucide-react';
 import {
   PayrollPreviewResponse,
   SettlementRecord,
   SettlementAdjustmentInput,
 } from './settlementTypes';
+import { barberPayDate, barberPayMoney, barberPayStatus, barberPayVisibleNotes } from './BarberPay';
+
+const barberAdjustmentCategories = [
+  ['BONUS', 'مكافأة'],
+  ['OTHER_ADDITION', 'إضافة يدوية'],
+  ['PENALTY', 'جزاء مالي'],
+  ['ABSENCE', 'خصم غياب'],
+  ['OTHER_DEDUCTION', 'خصم إداري'],
+] as const;
 
 interface SettlementControlsProps {
   employee: {
@@ -34,6 +44,7 @@ interface SettlementControlsProps {
     branch_name?: string;
     avatar_url?: string;
     base_salary?: number;
+    daily_wage?: number;
     wallet_balance?: number;
   };
   dateFrom: string;
@@ -62,6 +73,17 @@ interface SettlementControlsProps {
   onRefreshData: () => void;
   isDarkMode: boolean;
   userRole?: string;
+  barberHistory?: {
+    open: boolean;
+    busy: boolean;
+    error: string | null;
+    page: number;
+    totalPages: number;
+    onPageChange: (page: number) => void;
+    onToggle: () => void;
+    onPay?: () => void;
+    pendingPayment?: boolean;
+  };
 }
 
 // Local date formatter avoiding UTC shift
@@ -100,21 +122,60 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
   onRefreshData,
   isDarkMode,
   userRole,
+  barberHistory,
 }) => {
   const [activeTab, setActiveTab] = useState<'adjustments' | 'history'>('adjustments');
+  const [selectedPreset, setSelectedPreset] = useState<
+    'unsettled' | 'last5' | 'last10' | 'currentMonth' | 'prevMonth' | 'custom'
+  >('currentMonth');
+  const dateFromInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Timezone-safe date preset application
-  const applyPreset = (preset: 'last7' | 'last10' | 'last15' | 'currentMonth' | 'prevMonth') => {
+  // Operational date parser (YYYY-MM-DD -> local Date)
+  const parseOperationalDate = (isoDate?: string | null): Date => {
+    if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+      const [y, m, d] = isoDate.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+    return new Date();
+  };
+
+  // Timezone-safe date preset application anchored on real operational dates
+  const applyPreset = (
+    preset: 'unsettled' | 'last5' | 'last10' | 'currentMonth' | 'prevMonth' | 'custom'
+  ) => {
+    setSelectedPreset(preset);
+    if (preset === 'custom') {
+      dateFromInputRef.current?.focus();
+      return;
+    }
+
+    const recommendedWindow =
+      preview?.meta?.recommended_unsettled_window ||
+      preview?.barber_compensation?.recommended_unsettled_window;
+    const latestClosedAnchorStr =
+      recommendedWindow?.latest_closed_operational_date ||
+      preview?.barber_compensation?.latest_closed_operational_date;
+
+    const anchorDate = parseOperationalDate(latestClosedAnchorStr);
     const now = new Date();
-    let from = new Date(now);
-    let to = new Date(now);
+    let from = new Date(anchorDate);
+    let to = new Date(anchorDate);
 
-    if (preset === 'last7') {
-      from.setDate(now.getDate() - 6);
+    if (preset === 'unsettled') {
+      if (recommendedWindow?.date_from && recommendedWindow?.date_to) {
+        onDateChange(recommendedWindow.date_from, recommendedWindow.date_to);
+        return;
+      }
+      from = new Date(anchorDate.getFullYear(), anchorDate.getMonth(), 1);
+      to = new Date(anchorDate);
+    } else if (preset === 'last5') {
+      from = new Date(anchorDate);
+      from.setDate(anchorDate.getDate() - 4);
+      to = new Date(anchorDate);
     } else if (preset === 'last10') {
-      from.setDate(now.getDate() - 9);
-    } else if (preset === 'last15') {
-      from.setDate(now.getDate() - 14);
+      from = new Date(anchorDate);
+      from.setDate(anchorDate.getDate() - 9);
+      to = new Date(anchorDate);
     } else if (preset === 'currentMonth') {
       from = new Date(now.getFullYear(), now.getMonth(), 1);
       to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -153,9 +214,35 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
     onAdjustmentsChange(updated);
   };
 
-  // Fixed salary suggestion
+  // Fixed salary / Barber daily wage inspection
+  const isBarber =
+    employee.role === 'BARBER' ||
+    preview?.meta?.employee_type === 'BARBER' ||
+    Boolean(preview?.barber_compensation);
   const suggestedSalary = preview?.fixed_salary_info?.suggested_prorated_base_salary || 0;
   const configuredSalary = preview?.fixed_salary_info?.configured_base_salary ?? (employee.base_salary || 0);
+  const configuredDailyWage =
+    preview?.barber_compensation?.configured_daily_wage ??
+    preview?.fixed_salary_info?.configured_daily_wage ??
+    (employee.daily_wage || 0);
+  const eligibleAttendanceDays =
+    preview?.barber_compensation?.eligible_attendance_days ??
+    preview?.fixed_salary_info?.eligible_attendance_days ??
+    0;
+  const earnedDailyWages =
+    preview?.barber_compensation?.earned_daily_wages ??
+    preview?.summary?.daily_wages ??
+    0;
+  const missingAttendanceDays = preview?.barber_compensation?.missing_attendance_days || [];
+  const openBusinessDaysExcluded = preview?.barber_compensation?.open_business_days_excluded || [];
+  const totalInspectableOpsCount =
+    (preview?.line_items?.commissions?.length || 0) +
+    (preview?.line_items?.daily_wages?.length || 0) +
+    (preview?.line_items?.monthly_bonuses?.length || 0) +
+    (preview?.line_items?.advances?.length || 0) +
+    (preview?.line_items?.commission_withdrawals?.length || 0) +
+    (preview?.line_items?.deductions?.length || 0) +
+    (preview?.line_items?.overtimes?.length || 0);
 
   // Status checks
   const isApproved = activeDraft && ['APPROVED', 'PAID', 'PARTIALLY_PAID'].includes(activeDraft.status);
@@ -167,6 +254,132 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
   const hasInvalidAdjustments = adjustments.some(
     (adj) => Number(adj.amount) > 0 && !adj.reason.trim()
   );
+
+  if (barberHistory) {
+    const busy = isLoadingPreview || isSaving || isApproving || barberHistory.busy;
+    const adjustmentValues = (items: Array<Pick<SettlementAdjustmentInput, 'amount' | 'is_addition' | 'reason'> & { category: string }>) =>
+      items.filter(item => item.amount > 0).map(item => [item.category, item.amount, item.is_addition, item.reason.trim()]);
+    const draftChanged = isPersistedDraft && (
+      barberPayVisibleNotes(notes) !== barberPayVisibleNotes(activeDraft.notes) ||
+      JSON.stringify(adjustmentValues(adjustments)) !== JSON.stringify(adjustmentValues(activeDraft.adjustments ?? []))
+    );
+    const readOnly = Boolean(activeDraft && !isPersistedDraft);
+    const pendingPayment = barberHistory.pendingPayment;
+    const canPay = barberHistory.onPay && activeDraft && (pendingPayment || (
+      !activeDraft.is_absorbed && ['DRAFT', 'APPROVED', 'PARTIALLY_PAID'].includes(activeDraft.status)
+      && activeDraft.summary.effective_remaining_balance > 0
+    ));
+    return (
+      <div className="barber-pay-review-controls">
+        {conflictError && <p role="alert" className="barber-pay-review-error">{conflictError}</p>}
+        {barberHistory.open ? (
+          <div className="barber-pay-history">
+            {barberHistory.error && (
+              <div role="alert">
+              <div role="alert" className="barber-pay-review-error">
+                <p>{barberHistory.error}</p>
+                <button type="button" className="barber-pay-text-button" onClick={() => barberHistory.onPageChange(barberHistory.page)}>
+                  إعادة المحاولة
+                </button>
+              </div>
+            )}
+            {barberHistory.busy && <p role="status">جارٍ تحميل سجل التسويات…</p>}
+            {!barberHistory.busy && !barberHistory.error && settlementHistory.length === 0 && <p>لا توجد تسويات في السجل.</p>}
+            {barberHistory.busy && <p role="status" className="barber-pay-empty">جارٍ تحميل سجل التسويات…</p>}
+            {!barberHistory.busy && !barberHistory.error && settlementHistory.length === 0 && (
+              <p className="barber-pay-empty">لا توجد تسويات في السجل.</p>
+            )}
+            {settlementHistory.map(record => (
+              <button type="button" key={record.id} className="barber-pay-history-record"
+                disabled={busy} aria-current={activeDraft?.id === record.id}
+                onClick={() => onSelectDraftOrHistory(record)}>
+                <span><bdi>#{record.settlement_number}</bdi>
+                <span>
+                  <bdi>#{record.settlement_number}</bdi>
+                  <small>{barberPayDate(record.date_from)} — {barberPayDate(record.date_to)}</small>
+                </span>
+                <span><bdi>{barberPayMoney(record.summary.net_payable)}</bdi> ج.م
+                  <small>{barberPayStatus[record.status]}</small>
+                <span className="barber-pay-history-end">
+                  <span><bdi>{barberPayMoney(record.summary.net_payable)}</bdi> <small style={{ display: 'inline' }}>ج.م</small></span>
+                  <span className="barber-pay-status-pill" data-status={record.status}>{barberPayStatus[record.status]}</span>
+                </span>
+              </button>
+            ))}
+            {barberHistory.totalPages > 1 && (
+              <nav className="barber-pay-history-pagination" aria-label="صفحات سجل التسويات">
+                <button type="button" className="barber-pay-text-button" disabled={busy || barberHistory.page <= 1}
+                  onClick={() => barberHistory.onPageChange(barberHistory.page - 1)}>السابق</button>
+                <bdi>{barberHistory.page} / {barberHistory.totalPages}</bdi>
+                <button type="button" className="barber-pay-text-button" disabled={busy || barberHistory.page >= barberHistory.totalPages}
+                  onClick={() => barberHistory.onPageChange(barberHistory.page + 1)}>التالي</button>
+              </nav>
+            )}
+          </div>
+        ) : (
+          <>
+            <div className="barber-pay-review-actions">
+              {canPay && <button type="button" className="barber-pay-primary"
+                disabled={busy || (!pendingPayment && (Boolean(conflictError) || Boolean(draftChanged) || hasInvalidAdjustments))}
+                onClick={barberHistory.onPay}>{pendingPayment ? 'تحقق من محاولة الصرف' : 'تأكيد صرف التصفية'}</button>}
+              {isLivePreview && <button type="button" className="barber-pay-primary"
+                disabled={busy || !preview || hasInvalidAdjustments} onClick={onSaveDraft}>
+                {isSaving ? 'جارٍ الحفظ…' : 'حفظ كمسودة'}
+              </button>}
+              {isPersistedDraft && (
+                <>
+                  <button type="button" className={canPay ? 'barber-pay-secondary' : 'barber-pay-primary'} onClick={onApprove}
+                    disabled={busy || Boolean(conflictError) || !activeDraft.allocated_items || Boolean(draftChanged) || hasInvalidAdjustments}>
+                    {isApproving ? 'جارٍ الاعتماد…' : 'اعتماد وقفل التسوية'}
+                  </button>
+                  {draftChanged && <button type="button" className="barber-pay-secondary"
+                    disabled={busy || hasInvalidAdjustments} onClick={onUpdateDraft}>حفظ التعديلات</button>}
+                  <button type="button" className="barber-pay-text-button" disabled={busy} onClick={onDiscardDraft}>حذف المسودة</button>
+                </>
+              )}
+              {activeDraft?.status === 'APPROVED' && <button type="button" className="barber-pay-secondary"
+                disabled={busy} onClick={onCancelSettlement}>إلغاء التسوية</button>}
+              {activeDraft && <button type="button" className="barber-pay-text-button" disabled={busy}
+                onClick={() => onSelectDraftOrHistory(null)}>معاينة الفترة المختارة</button>}
+            </div>
+            {hasInvalidAdjustments && <p className="barber-pay-review-error" role="alert">أدخل سبب كل تعديل قبل الحفظ.</p>}
+            <details>
+              <summary><span>التعديلات والملاحظات</span><ChevronDown size={16} /></summary>
+              {adjustments.map((item, index) => (
+                <div className="barber-pay-adjustment" key={item.id ?? index}>
+                  <div className="barber-pay-adjustment-header">
+                    <label>نوع التعديل <select disabled={busy || readOnly} value={item.category} onChange={event => {
+                      const category = event.target.value as SettlementAdjustmentInput['category'];
+                      onAdjustmentsChange(adjustments.map((entry, i) => i === index
+                        ? { ...entry, category, is_addition: category === 'BONUS' || category === 'OTHER_ADDITION' }
+                        : entry));
+                    }}>
+                      {barberAdjustmentCategories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select></label>
+                    <label>المبلغ<input disabled={busy || readOnly} type="number" min="0" step="0.01"
+                      value={item.amount || ''} onChange={event => handleUpdateAdjustment(index, 'amount', Math.max(0, Number(event.target.value)))} /></label>
+                  </div>
+                  <label>السبب<input disabled={busy || readOnly} type="text" value={item.reason}
+                    onChange={event => handleUpdateAdjustment(index, 'reason', event.target.value)} /></label>
+                  {!readOnly && <button type="button" className="barber-pay-text-button" disabled={busy}
+                    onClick={() => handleRemoveAdjustment(index)}>حذف التعديل</button>}
+                </div>
+              ))}
+              {!readOnly && <div className="barber-pay-review-actions">
+                <button type="button" className="barber-pay-secondary" disabled={busy} onClick={() => handleAddAdjustment(true)}>إضافة مكافأة</button>
+                <button type="button" className="barber-pay-secondary" disabled={busy} onClick={() => handleAddAdjustment(false)}>إضافة خصم</button>
+              </div>}
+              <label>ملاحظات<textarea rows={2} disabled={busy || readOnly} value={notes}
+                onChange={event => onNotesChange(event.target.value)} /></label>
+            </details>
+          </>
+        )}
+        <button type="button" className="barber-pay-text-button" disabled={busy} onClick={barberHistory.onToggle}>
+          {barberHistory.open ? 'العودة' : 'سجل التسويات'}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -378,42 +591,31 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
 
             {/* Clean Presets Strip */}
             {!isApproved && (
-              <div className="flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  onClick={() => applyPreset('currentMonth')}
-                  className="text-[11px] px-2.5 py-1 rounded-lg border bg-white/[0.02] border-white/10 hover:bg-white/[0.06] text-gray-300 font-medium transition-all cursor-pointer"
-                >
-                  الشهر الحالي
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('last15')}
-                  className="text-[11px] px-2.5 py-1 rounded-lg border bg-white/[0.02] border-white/10 hover:bg-white/[0.06] text-gray-300 font-medium transition-all cursor-pointer"
-                >
-                  آخر 15 يوماً
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('last10')}
-                  className="text-[11px] px-2.5 py-1 rounded-lg border bg-white/[0.02] border-white/10 hover:bg-white/[0.06] text-gray-300 font-medium transition-all cursor-pointer"
-                >
-                  آخر 10 أيام
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('last7')}
-                  className="text-[11px] px-2.5 py-1 rounded-lg border bg-white/[0.02] border-white/10 hover:bg-white/[0.06] text-gray-300 font-medium transition-all cursor-pointer"
-                >
-                  آخر 7 أيام
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('prevMonth')}
-                  className="text-[11px] px-2.5 py-1 rounded-lg border bg-white/[0.02] border-white/10 hover:bg-white/[0.06] text-gray-300 font-medium transition-all cursor-pointer"
-                >
-                  الشهر السابق
-                </button>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'unsettled', label: 'غير مُسوّى حتى آخر يوم مغلق' },
+                  { id: 'last5', label: 'آخر 5 أيام' },
+                  { id: 'last10', label: 'آخر 10 أيام' },
+                  { id: 'currentMonth', label: 'الشهر الحالي' },
+                  { id: 'prevMonth', label: 'الشهر السابق' },
+                  { id: 'custom', label: 'فترة مخصصة' },
+                ].map((preset) => {
+                  const isActivePreset = selectedPreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset.id as any)}
+                      className={`text-[11px] px-2.5 py-1 rounded-lg border font-medium transition-all cursor-pointer ${
+                        isActivePreset
+                          ? 'bg-[#C5A880]/15 border-[#C5A880]/50 text-[#C5A880] font-bold shadow-sm'
+                          : 'bg-white/[0.02] border-white/10 hover:bg-white/[0.06] text-gray-300'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -422,10 +624,14 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
               <div>
                 <label className="block text-[10px] text-gray-400 mb-1">من تاريخ</label>
                 <input
+                  ref={dateFromInputRef}
                   type="date"
                   value={dateFrom}
                   disabled={Boolean(isApproved)}
-                  onChange={(e) => onDateChange(e.target.value, dateTo)}
+                  onChange={(e) => {
+                    setSelectedPreset('custom');
+                    onDateChange(e.target.value, dateTo);
+                  }}
                   className={`w-full px-3 py-1.5 text-xs rounded-xl border font-mono outline-none transition-all bg-[#141518] border-white/10 text-white focus:border-[#C5A880]/50 ${
                     isApproved ? 'opacity-60 cursor-not-allowed' : ''
                   }`}
@@ -437,7 +643,10 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
                   type="date"
                   value={dateTo}
                   disabled={Boolean(isApproved)}
-                  onChange={(e) => onDateChange(dateFrom, e.target.value)}
+                  onChange={(e) => {
+                    setSelectedPreset('custom');
+                    onDateChange(dateFrom, e.target.value);
+                  }}
                   className={`w-full px-3 py-1.5 text-xs rounded-xl border font-mono outline-none transition-all bg-[#141518] border-white/10 text-white focus:border-[#C5A880]/50 ${
                     isApproved ? 'opacity-60 cursor-not-allowed' : ''
                   }`}
@@ -468,59 +677,115 @@ export const SettlementControls: React.FC<SettlementControlsProps> = ({
               <span>فحص ومطابقة تفاصيل المعاملات المصدرية</span>
             </div>
             <span className="text-[10px] px-2 py-0.5 rounded-md bg-[#C5A880]/15 text-[#C5A880] font-mono">
-              {preview?.line_items?.commissions?.length || 0} عملية
+              {totalInspectableOpsCount} عملية
             </span>
           </button>
 
-          {/* Section C: Manager Base Salary Allocation */}
-          <div className="p-3.5 rounded-xl border border-white/[0.06] bg-white/[0.02] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-gray-300 flex items-center gap-1.5">
-                <DollarSign size={13} className="text-[#C5A880]" />
-                الراتب الأساسي المعتمد من المدير
-              </label>
-              {configuredSalary > 0 && (
-                <span className="text-[10px] text-gray-400">
-                  المثبت: {configuredSalary.toLocaleString('en-US')} ج.م
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <input
-                  type="number"
-                  min="0"
-                  step="10"
-                  disabled={Boolean(isApproved)}
-                  value={baseSalaryAllocated || ''}
-                  onChange={(e) => onBaseSalaryChange(Math.max(0, parseFloat(e.target.value) || 0))}
-                  placeholder="0.00"
-                  className={`w-full px-3 py-1.5 text-sm rounded-xl border font-mono font-bold outline-none transition-all bg-[#18191C] border-white/10 text-white focus:border-[#C5A880] ${
-                    isApproved ? 'opacity-60 cursor-not-allowed' : ''
-                  }`}
-                />
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
-                  ج.م
+          {/* Section C: Barber Daily Wages Summary OR Manager Base Salary Allocation */}
+          {isBarber ? (
+            <div className="p-3.5 rounded-xl border border-[#C5A880]/25 bg-white/[0.02] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-gray-200 flex items-center gap-1.5">
+                  <DollarSign size={13} className="text-[#C5A880]" />
+                  اليوميات الثابتة المكتسبة (حسب أيام الحضور المغلقة)
+                </label>
+                <span className="text-[10px] font-mono text-[#C5A880]">
+                  اليومية: {Number(configuredDailyWage).toLocaleString('en-US')} ج.م
                 </span>
               </div>
 
-              {!isApproved && suggestedSalary > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onBaseSalaryChange(suggestedSalary)}
-                  className="px-2.5 py-1.5 rounded-xl bg-[#C5A880]/10 hover:bg-[#C5A880]/20 border border-[#C5A880]/30 text-[#C5A880] text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer"
-                  title="تطبيق المبلغ التناسبي المقترح للفترة"
-                >
-                  تطبيق الاقتراح ({suggestedSalary.toLocaleString('en-US')})
-                </button>
+              <div className="p-3 rounded-xl bg-[#141518] border border-white/10 flex items-center justify-between">
+                <div className="space-y-0.5">
+                  <span className="text-xs font-bold text-white block">
+                    {eligibleAttendanceDays} يوم عمل مؤهل × {Number(configuredDailyWage).toLocaleString('en-US')} ج.م
+                  </span>
+                  <span className="text-[10px] text-gray-400 block">
+                    محسوبة آلياً ومقفلة ضد التكرار لكل يوم تشغيلي مغلق
+                  </span>
+                </div>
+                <span className="font-mono text-sm font-black text-emerald-400">
+                  +{Number(earnedDailyWages).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م
+                </span>
+              </div>
+
+              {missingAttendanceDays.length > 0 && (
+                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-300 flex items-start gap-2">
+                  <AlertTriangle size={13} className="shrink-0 mt-0.5 text-amber-400" />
+                  <div>
+                    <span className="font-bold block">
+                      أيام إنتاج بدون سجل حضور ({missingAttendanceDays.length}):
+                    </span>
+                    <span className="font-mono text-[10px] opacity-90">
+                      {missingAttendanceDays.join('، ')} — لم تُحتسب لها يومية ثابتة
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {openBusinessDaysExcluded.length > 0 && (
+                <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/25 text-[11px] text-blue-300 flex items-start gap-2">
+                  <Clock size={13} className="shrink-0 mt-0.5 text-blue-400" />
+                  <div>
+                    <span className="font-bold block">
+                      استبعاد يوم تشغيلي مفتوح ({openBusinessDaysExcluded.join('، ')})
+                    </span>
+                    <span className="text-[10px] opacity-90">
+                      لا تُدرج أرباح أو يوميات اليوم المفتوح ضمن التسوية القابلة للاعتماد حتى إغلاقه.
+                    </span>
+                  </div>
+                </div>
               )}
             </div>
+          ) : (
+            <div className="p-3.5 rounded-xl border border-white/[0.06] bg-white/[0.02] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-gray-300 flex items-center gap-1.5">
+                  <DollarSign size={13} className="text-[#C5A880]" />
+                  الراتب الأساسي المعتمد من المدير
+                </label>
+                {configuredSalary > 0 && (
+                  <span className="text-[10px] text-gray-400">
+                    المثبت: {configuredSalary.toLocaleString('en-US')} ج.م
+                  </span>
+                )}
+              </div>
 
-            <p className="text-[10px] text-gray-400">
-              يتطلب تخصيصاً صريحاً ولا يُضاف تلقائياً منعاً للتكرار.
-            </p>
-          </div>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="number"
+                    min="0"
+                    step="10"
+                    disabled={Boolean(isApproved)}
+                    value={baseSalaryAllocated || ''}
+                    onChange={(e) => onBaseSalaryChange(Math.max(0, parseFloat(e.target.value) || 0))}
+                    placeholder="0.00"
+                    className={`w-full px-3 py-1.5 text-sm rounded-xl border font-mono font-bold outline-none transition-all bg-[#18191C] border-white/10 text-white focus:border-[#C5A880] ${
+                      isApproved ? 'opacity-60 cursor-not-allowed' : ''
+                    }`}
+                  />
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                    ج.م
+                  </span>
+                </div>
+
+                {!isApproved && suggestedSalary > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onBaseSalaryChange(suggestedSalary)}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#C5A880]/10 hover:bg-[#C5A880]/20 border border-[#C5A880]/30 text-[#C5A880] text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer"
+                    title="تطبيق المبلغ التناسبي المقترح للفترة"
+                  >
+                    تطبيق الاقتراح ({suggestedSalary.toLocaleString('en-US')})
+                  </button>
+                )}
+              </div>
+
+              <p className="text-[10px] text-gray-400">
+                يتطلب تخصيصاً صريحاً ولا يُضاف تلقائياً منعاً للتكرار.
+              </p>
+            </div>
+          )}
 
           {/* Section D: Manual Adjustments */}
           <div className="space-y-2.5">

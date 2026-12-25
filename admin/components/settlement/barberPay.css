@@ -1,0 +1,1434 @@
+/* Hassan Ragab — Barber Pay Studio (Obsidian Black & Muted Champagne Gold) */
+.barber-pay,
+.barber-pay-review {
+  --pay-ink: #F5F4F0;
+  --pay-muted: #9D9C98;
+  --pay-subtle: #6E6D6A;
+  --pay-accent: #C4A97D;
+  --pay-accent-hover: #D5BC93;
+  --pay-accent-soft: rgba(196, 169, 125, 0.12);
+  --pay-accent-line: rgba(196, 169, 125, 0.24);
+  --pay-surface: #0E0E12;
+  --pay-card: #15151A;
+  --pay-elevated: #1D1D24;
+  --pay-input: #111116;
+  --pay-line: rgba(255, 255, 255, 0.07);
+  --pay-line-strong: rgba(255, 255, 255, 0.13);
+  --pay-pos: #34D399;
+  --pay-pos-soft: rgba(52, 211, 153, 0.10);
+  --pay-neg: #F87171;
+  --pay-neg-soft: rgba(248, 113, 113, 0.10);
+  --pay-warn: #FBBF24;
+  --pay-warn-soft: rgba(251, 191, 36, 0.10);
+  --pay-ease: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: dark;
+  color: var(--pay-ink);
+  font-family: 'Tajawal', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+
+.barber-pay *,
+.barber-pay-review * {
+  box-sizing: border-box;
+}
+
+.barber-pay {
+  max-width: 1000px;
+  margin-inline: auto;
+  background: var(--pay-surface);
+  border: 1px solid var(--pay-line);
+  border-radius: 20px;
+  padding: clamp(16px, 3vw, 28px);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.barber-pay button,
+.barber-pay-review button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.barber-pay button:focus-visible,
+.barber-pay summary:focus-visible,
+.barber-pay-review button:focus-visible,
+.barber-pay-review summary:focus-visible,
+.barber-pay-custom input:focus-visible,
+.barber-pay-review select:focus-visible,
+.barber-pay-review input:focus-visible,
+.barber-pay-review textarea:focus-visible {
+  outline: 2px solid var(--pay-accent);
+  outline-offset: 2px;
+}
+
+/* ── 1. Compact Header ─────────────────────────────────────────────────── */
+.barber-pay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.barber-pay-emblem {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--pay-accent-soft);
+  border: 1px solid var(--pay-accent-line);
+  color: var(--pay-accent);
+}
+
+.barber-pay-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.barber-pay-title-group h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pay-ink);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.barber-pay-title-group span {
+  font-size: 13px;
+  color: var(--pay-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.barber-pay-wage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+  font-size: 12px;
+  color: var(--pay-muted);
+  white-space: nowrap;
+}
+
+.barber-pay-wage-chip strong {
+  color: var(--pay-accent);
+  font-weight: 700;
+}
+
+.barber-pay-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  color: var(--pay-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  transition: color var(--pay-ease), background-color var(--pay-ease), border-color var(--pay-ease);
+}
+
+.barber-pay-text-button:hover:not(:disabled) {
+  color: var(--pay-ink);
+  background: var(--pay-card);
+  border-color: var(--pay-line);
+}
+
+/* ── 2. Unified Period Selection ───────────────────────────────────────── */
+.barber-pay-period {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-period-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pay-ink);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+}
+
+.barber-pay-period-label svg {
+  color: var(--pay-accent);
+  flex: none;
+}
+
+.barber-pay-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+  border-radius: 11px;
+}
+
+.barber-pay-presets button {
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--pay-muted);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--pay-ease), color var(--pay-ease);
+}
+
+.barber-pay-presets button:hover:not([aria-pressed='true']) {
+  color: var(--pay-ink);
+}
+
+.barber-pay-presets button[aria-pressed='true'] {
+  background: var(--pay-elevated);
+  color: var(--pay-accent);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.barber-pay-custom {
+  flex-basis: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+}
+
+.barber-pay-custom label {
+  flex: 1 1 150px;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  color: var(--pay-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.barber-pay-custom input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 10px;
+  background: var(--pay-input);
+  border: 1px solid var(--pay-line-strong);
+  border-radius: 9px;
+  color: var(--pay-ink);
+  direction: ltr;
+  font-size: 14px;
+}
+
+/* ── 3. Main Hero Net Payable & Simplified Breakdown ───────────────────── */
+.barber-pay-main {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.88fr) minmax(0, 1.12fr);
+  align-items: stretch;
+  gap: clamp(16px, 3vw, 28px);
+  padding-block: 20px 18px;
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-net {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(18px, 2.5vw, 24px);
+  border-radius: 16px;
+  border: 1px solid var(--pay-accent-line);
+  background:
+    radial-gradient(120% 100% at 15% 0%, rgba(196, 169, 125, 0.14), transparent 62%),
+    var(--pay-card);
+}
+
+.barber-pay-net-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--pay-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.barber-pay-net-label svg {
+  flex: none;
+}
+
+.barber-pay-net-amount {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  line-height: 1.05;
+  padding-block: 4px;
+}
+
+.barber-pay-net bdi {
+  font-size: clamp(38px, 5vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--pay-ink);
+  overflow-wrap: anywhere;
+}
+
+.barber-pay-net-amount.is-negative bdi {
+  color: var(--pay-neg);
+}
+
+.barber-pay-net-amount span {
+  color: var(--pay-muted);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.barber-pay-review-action {
+  margin-block-start: auto;
+}
+
+.barber-pay-primary,
+.barber-pay-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  transition: background-color var(--pay-ease), border-color var(--pay-ease), transform var(--pay-ease);
+}
+
+.barber-pay-primary {
+  background: var(--pay-accent);
+  color: #0B0B0E;
+}
+
+.barber-pay-primary:hover:not(:disabled) {
+  background: var(--pay-accent-hover);
+}
+
+.barber-pay-review-action .barber-pay-primary {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.barber-pay-secondary {
+  background: var(--pay-elevated);
+  color: var(--pay-ink);
+  border-color: var(--pay-line-strong);
+}
+
+.barber-pay-secondary:hover:not(:disabled) {
+  border-color: var(--pay-accent-line);
+  color: var(--pay-accent);
+}
+
+.barber-pay-primary:disabled,
+.barber-pay-secondary:disabled,
+.barber-pay-text-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Ledger Breakdown */
+.barber-pay-breakdown {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+
+.barber-pay-breakdown-group {
+  min-width: 0;
+}
+
+.barber-pay-breakdown-group + .barber-pay-breakdown-group {
+  padding-top: 12px;
+  border-top: 1px solid var(--pay-line);
+}
+
+.barber-pay-breakdown-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pay-muted);
+}
+
+.barber-pay-breakdown-group.is-earning h3 {
+  color: var(--pay-pos);
+}
+
+.barber-pay-breakdown-group.is-deduction h3 {
+  color: var(--pay-neg);
+}
+
+.barber-pay-breakdown-group.is-balance h3 {
+  color: var(--pay-accent);
+}
+
+.barber-pay-breakdown-group dl {
+  margin: 0;
+}
+
+.barber-pay-breakdown-group dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 4px;
+}
+
+.barber-pay-breakdown dt {
+  color: var(--pay-ink);
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.88;
+}
+
+.barber-pay-breakdown dd {
+  margin: 0;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-breakdown dd.is-earning {
+  color: var(--pay-pos);
+}
+
+.barber-pay-breakdown dd.is-deduction {
+  color: var(--pay-neg);
+}
+
+.barber-pay-breakdown dd.is-balance {
+  color: var(--pay-accent);
+}
+
+.barber-pay-breakdown small {
+  color: var(--pay-muted);
+  font-weight: 500;
+  font-size: 11px;
+}
+
+/* ── 4. Compact Attendance & Commission Tiers Disclosure ───────────────── */
+.barber-pay summary,
+.barber-pay-review summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.barber-pay summary::-webkit-details-marker,
+.barber-pay-review summary::-webkit-details-marker {
+  display: none;
+}
+
+.barber-pay-notice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.barber-pay-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--pay-warn-soft);
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  color: var(--pay-warn);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.barber-pay-context-disclosure {
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-context-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding-block: 8px;
+  color: var(--pay-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.barber-pay-context-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.barber-pay-context-title {
+  color: var(--pay-accent);
+  font-weight: 700;
+}
+
+.barber-pay-context-metrics {
+  color: var(--pay-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.barber-pay-missing-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pay-warn-soft);
+  color: var(--pay-warn);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.barber-pay summary svg,
+.barber-pay-review summary svg {
+  color: var(--pay-accent);
+  flex: none;
+  transition: transform var(--pay-ease);
+}
+
+.barber-pay details[open] > summary > svg,
+.barber-pay-review details[open] > summary > svg {
+  transform: rotate(180deg);
+}
+
+.barber-pay-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: 16px;
+}
+
+.barber-pay-context > section {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+  min-width: 0;
+}
+
+.barber-pay-context h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-context h3 svg {
+  color: var(--pay-accent);
+  flex: none;
+}
+
+.barber-pay-attendance-totals,
+.barber-pay-tiers ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 10px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.barber-pay-attendance-totals > div,
+.barber-pay-tiers li {
+  padding-inline: 8px;
+}
+
+.barber-pay-attendance-totals > div:first-child,
+.barber-pay-tiers li:first-child {
+  padding-inline-start: 0;
+}
+
+.barber-pay-attendance-totals > div + div,
+.barber-pay-tiers li + li {
+  border-inline-start: 1px solid var(--pay-line);
+}
+
+.barber-pay-attendance-totals dt,
+.barber-pay-tiers li span,
+.barber-pay-tiers p {
+  font-size: 12px;
+  color: var(--pay-muted);
+}
+
+.barber-pay-attendance-totals dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.barber-pay-tiers li bdi {
+  display: block;
+  text-align: start;
+  color: var(--pay-accent);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.barber-pay-tiers li span {
+  display: block;
+  line-height: 1.35;
+}
+
+.barber-pay-tiers p {
+  margin: 8px 0 0;
+}
+
+.barber-pay-attendance-dates {
+  margin-top: 8px;
+  border-top: 1px solid var(--pay-line);
+}
+
+.barber-pay-attendance-dates > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--pay-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.barber-pay-attendance-dates p {
+  color: var(--pay-muted);
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+
+.barber-pay-attendance-dates ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barber-pay-attendance-dates li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  border-top: 1px solid var(--pay-line);
+  font-size: 13px;
+}
+
+/* ── 5. Monthly Bonus Target & Progress ────────────────────────────────── */
+.barber-pay-bonus {
+  display: grid;
+  gap: 12px;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-bonus-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.barber-pay-bonus-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--pay-accent);
+  background: var(--pay-accent-soft);
+  border: 1px solid var(--pay-accent-line);
+  flex: none;
+}
+
+.barber-pay-bonus-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.barber-pay-bonus-heading small {
+  color: var(--pay-muted);
+  font-size: 12px;
+  margin-inline-start: 6px;
+}
+
+.barber-pay-bonus-status {
+  margin-inline-start: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+  color: var(--pay-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.barber-pay-bonus-status.is-payable {
+  background: var(--pay-pos-soft);
+  border-color: rgba(52, 211, 153, 0.25);
+  color: var(--pay-pos);
+}
+
+.barber-pay-bonus-status.is-provisional {
+  background: var(--pay-warn-soft);
+  border-color: rgba(251, 191, 36, 0.25);
+  color: var(--pay-warn);
+}
+
+.barber-pay-bonus-figures {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+
+.barber-pay-bonus-figures > div:last-child:not(:first-child) {
+  text-align: end;
+}
+
+.barber-pay-bonus dt {
+  color: var(--pay-muted);
+  font-size: 12px;
+}
+
+.barber-pay-bonus dd {
+  margin: 2px 0 0;
+  font-size: clamp(16px, 3vw, 20px);
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-bonus progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  background: var(--pay-elevated);
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.barber-pay-bonus progress::-webkit-progress-bar {
+  background: var(--pay-elevated);
+  border-radius: 999px;
+}
+
+.barber-pay-bonus progress::-webkit-progress-value {
+  background: linear-gradient(to left, var(--pay-accent-hover), var(--pay-accent));
+  border-radius: 999px;
+  transition: width var(--pay-ease);
+}
+
+.barber-pay-bonus progress::-moz-progress-bar {
+  background: linear-gradient(to left, var(--pay-accent-hover), var(--pay-accent));
+  border-radius: 999px;
+}
+
+.barber-pay-bonus-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.barber-pay-bonus-caption {
+  margin: 0;
+  color: var(--pay-muted);
+  font-size: 12px;
+}
+
+.barber-pay-bonus-caption strong {
+  color: var(--pay-accent);
+}
+
+.barber-pay-bonus-tiers {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--pay-subtle);
+}
+
+.barber-pay-bonus-tiers span.is-reached {
+  color: var(--pay-accent);
+  font-weight: 700;
+}
+
+/* ── 6. Compact Daily Operations Ledger ────────────────────────────────── */
+.barber-pay-days > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding-top: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-days > summary small {
+  color: var(--pay-muted);
+  margin-inline-start: 8px;
+  font-weight: 500;
+}
+
+.barber-pay-day-list {
+  display: grid;
+  border: 1px solid var(--pay-line);
+  border-radius: 14px;
+  background: var(--pay-card);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.barber-pay-day + .barber-pay-day {
+  border-top: 1px solid var(--pay-line);
+}
+
+.barber-pay-day > summary {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  transition: background-color var(--pay-ease);
+}
+
+.barber-pay-day > summary:hover,
+.barber-pay-day[open] > summary {
+  background: var(--pay-elevated);
+}
+
+.barber-pay-ticket-date {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 6px 4px;
+  border-radius: 10px;
+  background: var(--pay-surface);
+  border: 1px solid var(--pay-line);
+  line-height: 1.1;
+}
+
+.barber-pay-ticket-date bdi {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-ticket-date small {
+  color: var(--pay-muted);
+  font-size: 10px;
+  margin-top: 2px;
+}
+
+.barber-pay-ticket-body {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(0, 1.5fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.barber-pay-ticket-production {
+  display: grid;
+  gap: 2px;
+}
+
+.barber-pay-ticket-production small,
+.barber-pay-ticket-totals dt {
+  color: var(--pay-muted);
+  font-size: 11px;
+}
+
+.barber-pay-ticket-production strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-ticket-totals {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.5vw, 26px);
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.barber-pay-ticket-totals dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pay-ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.barber-pay-pct-pill {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--pay-surface);
+  border: 1px solid var(--pay-line);
+  color: var(--pay-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.barber-pay-pct-pill.is-tier-5 {
+  background: var(--pay-accent-soft);
+  border-color: var(--pay-accent-line);
+  color: var(--pay-accent);
+}
+
+.barber-pay-pct-pill.is-tier-10 {
+  background: var(--pay-pos-soft);
+  border-color: rgba(52, 211, 153, 0.25);
+  color: var(--pay-pos);
+}
+
+.barber-pay-ticket-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.barber-pay-day-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--pay-surface);
+  border: 1px solid var(--pay-line);
+  color: var(--pay-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.barber-pay-day-badge.is-present {
+  background: var(--pay-pos-soft);
+  border-color: rgba(52, 211, 153, 0.2);
+  color: var(--pay-pos);
+}
+
+.barber-pay-day-badge.is-exception {
+  background: var(--pay-warn-soft);
+  border-color: rgba(251, 191, 36, 0.25);
+  color: var(--pay-warn);
+}
+
+.barber-pay-day[open] .barber-pay-ticket-end svg {
+  transform: rotate(180deg);
+}
+
+.barber-pay-invoices {
+  background: var(--pay-input);
+  border-top: 1px solid var(--pay-line);
+  padding: 10px 14px;
+  font-size: 13px;
+}
+
+.barber-pay-invoice-heading {
+  color: var(--pay-muted);
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.barber-pay-invoices ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barber-pay-invoices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 7px;
+  border-top: 1px solid var(--pay-line);
+}
+
+.barber-pay-invoices li:first-child {
+  border-top: 0;
+}
+
+.barber-pay-invoices li small {
+  display: block;
+  font-size: 11px;
+  color: var(--pay-muted);
+}
+
+.barber-pay-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 16px;
+  color: var(--pay-muted);
+  font-size: 13px;
+}
+
+/* ── 7. Review, History & Sources Dialog ───────────────────────────────── */
+dialog.barber-pay-review {
+  width: min(620px, calc(100% - 32px));
+  height: fit-content;
+  max-height: min(820px, calc(100dvh - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom))));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--pay-line-strong);
+  border-radius: 20px;
+  background: var(--pay-surface);
+  color: var(--pay-ink);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.78);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+dialog.barber-pay-review::backdrop {
+  background: rgba(6, 6, 9, 0.78);
+  backdrop-filter: blur(6px);
+}
+
+.barber-pay-review-content {
+  padding: 18px 22px 24px;
+}
+
+.barber-pay-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-review-header h1,
+.barber-pay-review-header h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--pay-ink);
+}
+
+.barber-pay-review-header p {
+  margin: 2px 0 0;
+  color: var(--pay-muted);
+  font-size: 13px;
+}
+
+.barber-pay-review-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.barber-pay-review-document {
+  padding-block: 16px;
+  border-bottom: 1px solid var(--pay-line);
+}
+
+.barber-pay-review-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.barber-pay-review-period {
+  margin: 0;
+  color: var(--pay-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.barber-pay-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--pay-elevated);
+  border: 1px solid var(--pay-line);
+  color: var(--pay-muted);
+}
+
+.barber-pay-status-pill[data-status='DRAFT'] {
+  background: var(--pay-warn-soft);
+  border-color: rgba(251, 191, 36, 0.25);
+  color: var(--pay-warn);
+}
+
+.barber-pay-status-pill[data-status='APPROVED'],
+.barber-pay-status-pill[data-status='PARTIALLY_PAID'] {
+  background: var(--pay-accent-soft);
+  border-color: var(--pay-accent-line);
+  color: var(--pay-accent);
+}
+
+.barber-pay-status-pill[data-status='PAID'] {
+  background: var(--pay-pos-soft);
+  border-color: rgba(52, 211, 153, 0.25);
+  color: var(--pay-pos);
+}
+
+.barber-pay-status-pill[data-status='CANCELLED'] {
+  background: var(--pay-neg-soft);
+  border-color: rgba(248, 113, 113, 0.25);
+  color: var(--pay-neg);
+}
+
+.barber-pay-review-summary {
+  padding: 16px;
+  border: 1px solid var(--pay-line);
+  border-radius: 14px;
+  background: var(--pay-card);
+  display: grid;
+  gap: 14px;
+}
+
+.barber-pay-review-summary .barber-pay-net {
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--pay-line);
+  border-radius: 0;
+  background: transparent;
+  gap: 4px;
+}
+
+.barber-pay-review-summary .barber-pay-net bdi {
+  font-size: clamp(32px, 8vw, 44px);
+}
+
+.barber-pay-review-details {
+  color: var(--pay-muted);
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+
+.barber-pay-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 14px;
+}
+
+.barber-pay-review-actions > .barber-pay-primary {
+  flex: 1 1 180px;
+}
+
+.barber-pay-review-controls > details {
+  border-top: 1px solid var(--pay-line);
+  padding-top: 4px;
+}
+
+.barber-pay-review-controls details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.barber-pay-review-controls textarea,
+.barber-pay-review-controls input,
+.barber-pay-review-controls select {
+  width: 100%;
+  background: var(--pay-input);
+  border: 1px solid var(--pay-line-strong);
+  border-radius: 9px;
+  padding: 8px 10px;
+  color: var(--pay-ink);
+  font-size: 14px;
+  min-width: 0;
+}
+
+.barber-pay-review-controls label {
+  display: grid;
+  gap: 5px;
+  color: var(--pay-muted);
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+.barber-pay-adjustment {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  margin-block: 8px;
+  border-radius: 12px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+}
+
+.barber-pay-adjustment-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.barber-pay-adjustment-header label {
+  margin-top: 0;
+}
+
+.barber-pay-history {
+  display: grid;
+  gap: 6px;
+  padding-block: 12px;
+}
+
+.barber-pay-history-record {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--pay-card);
+  border: 1px solid var(--pay-line);
+  text-align: start;
+  font-size: 14px;
+  color: var(--pay-ink);
+  transition: background-color var(--pay-ease), border-color var(--pay-ease);
+}
+
+.barber-pay-history-record:hover:not(:disabled),
+.barber-pay-history-record[aria-current='true'] {
+  background: var(--pay-elevated);
+  border-color: var(--pay-accent-line);
+}
+
+.barber-pay-history-record small {
+  display: block;
+  color: var(--pay-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.barber-pay-history-end {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.barber-pay-review-error {
+  color: var(--pay-neg);
+  background: var(--pay-neg-soft);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  margin-block: 10px;
+  overflow-wrap: anywhere;
+}
+
+.barber-pay-history-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--pay-muted);
+  padding-top: 6px;
+}
+
+.barber-pay-sources {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  overflow-y: auto;
+  background: rgba(6, 6, 9, 0.92);
+  backdrop-filter: blur(8px);
+  padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+}
+
+.barber-pay-sources .barber-pay-review-content {
+  max-width: 620px;
+  margin: 0 auto;
+  border-radius: 18px;
+  background: var(--pay-surface);
+  border: 1px solid var(--pay-line-strong);
+}
+
+.barber-pay-sources .barber-pay-invoices {
+  border-top: 0;
+  border-radius: 12px;
+  margin-top: 14px;
+}
+
+.barber-pay-context-disclosure-inline {
+  margin-top: 12px;
+  border-top: 1px solid var(--pay-line);
+}
+
+.barber-pay-context-disclosure-inline > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pay-ink);
+}
+
+.receipt-payment-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--pay-line);
+}
+
+/* ── 8. Mobile Responsive (iPhone & Small Viewports) ───────────────────── */
+@media (max-width: 720px) {
+  .barber-pay-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .barber-pay-context {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .barber-pay {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .barber-pay-emblem {
+    display: none;
+  }
+
+  .barber-pay-period {
+    padding-block: 12px;
+  }
+
+  .barber-pay-presets {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .barber-pay-presets button {
+    padding-inline: 4px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .barber-pay-day > summary {
+    grid-template-columns: 46px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .barber-pay-ticket-body {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+
+  .barber-pay-ticket-end {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .barber-pay-ticket-totals {
+    grid-column: 1 / -1;
+    gap: 14px;
+  }
+
+  dialog.barber-pay-review {
+    width: calc(100% - 16px);
+    max-height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+    margin: max(8px, env(safe-area-inset-top)) auto auto;
+    border-radius: 16px;
+  }
+
+  .barber-pay-review-content {
+    padding: 14px 16px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barber-pay-primary,
+  .barber-pay-secondary,
+  .barber-pay-text-button,
+  .barber-pay summary svg,
+  .barber-pay-review summary svg,
+  .barber-pay-bonus progress::-webkit-progress-value {
+    transition: none;
+  }
+}

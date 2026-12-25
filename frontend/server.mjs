@@ -132,6 +132,22 @@ const server = http.createServer((request, response) => {
     return;
   }
 
+  if (pathname === '/apple-touch-icon.png' || pathname === '/apple-touch-icon-precomposed.png') {
+    const touchIcon = path.join(distRoot, 'admin/icons/apple-touch-icon.png');
+    fs.stat(touchIcon, (error, stats) => {
+      if (!error && stats.isFile()) {
+        response.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'no-cache',
+        });
+        fs.createReadStream(touchIcon).pipe(response);
+        return;
+      }
+      sendText(response, 404, 'Not found');
+    });
+    return;
+  }
+
   if (pathname === '/audio' || pathname.startsWith('/audio/')) {
     const audioRoot = path.join(distRoot, 'mini');
     const audioFile = path.resolve(audioRoot, `.${pathname}`);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
   RefreshCw,
@@ -13,18 +13,24 @@ import {
   Lock,
   Layers,
   Calendar,
+  ChevronDown,
 } from 'lucide-react';
 import { adminFetch } from '../../api/adminFetch';
 import {
   PayrollPreviewResponse,
   SettlementRecord,
   SettlementAdjustmentInput,
+  RecordedSettlementPayment,
 } from './settlementTypes';
 import { SettlementControls } from './SettlementControls';
 import { SettlementDocument } from './SettlementDocument';
 import { SettlementErrorBoundary } from './SettlementErrorBoundary';
 import { SettlementSourceInspector } from './SettlementSourceInspector';
 import { SettlementOverrideModal } from './SettlementOverrideModal';
+import { barberPayMoney, barberPayVisibleNotes, type BarberPayPeriod } from './BarberPay';
+import { SettlementPaymentReceipt } from './SettlementPaymentReceipt';
+import { settlementReceipt } from './settlementReceiptData';
+import { hasPendingSettlementPayment, SettlementPaymentConfirmation } from './SettlementPaymentConfirmation';
 
 const API_BASE =
   import.meta.env.VITE_API_URL ||
@@ -36,15 +42,19 @@ interface SettlementStudioProps {
   employee: {
     id: number;
     name: string;
+    phone?: string;
     role?: string;
     branch_id?: number;
     branch_name?: string;
     avatar_url?: string;
     base_salary?: number;
+    daily_wage?: number;
     wallet_balance?: number;
   };
   isDarkMode: boolean;
   onClose: () => void;
+  onPaymentConfirmed?: () => void;
+  barberReview?: { period: BarberPayPeriod; openHistory?: boolean };
 }
 
 // Local date formatter avoiding timezone shift
@@ -59,6 +69,8 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
   employee,
   isDarkMode,
   onClose,
+  onPaymentConfirmed,
+  barberReview,
 }) => {
   // Current user role from localStorage
   const userRole = (() => {
@@ -85,7 +97,7 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
     };
   };
 
-  const defaultDates = getDefaultDates();
+  const defaultDates = barberReview?.period ?? getDefaultDates();
   const [dateFrom, setDateFrom] = useState(defaultDates.from);
   const [dateTo, setDateTo] = useState(defaultDates.to);
 
@@ -94,6 +106,13 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<SettlementRecord | null>(null);
   const [settlementHistory, setSettlementHistory] = useState<SettlementRecord[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(Boolean(barberReview?.openHistory));
+  const [historyPage, setHistoryPage] = useState(1);
+  const [historyTotalPages, setHistoryTotalPages] = useState(1);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const previewSequence = useRef(0);
+  const reviewDialog = useRef<HTMLDialogElement>(null);
 
   // Accountant interactive inputs
   const [baseSalaryAllocated, setBaseSalaryAllocated] = useState<number>(0);
@@ -110,17 +129,33 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
   const [overrideConflictDetails, setOverrideConflictDetails] = useState<string>('');
   const [successAnimation, setSuccessAnimation] = useState<boolean>(false);
   const [mobileTab, setMobileTab] = useState<'document' | 'controls'>('document');
+  const [receiptPaymentId, setReceiptPaymentId] = useState<number | null>(null);
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [recordedPayment, setRecordedPayment] = useState<RecordedSettlementPayment | null>(null);
+
+  useEffect(() => {
+    if (reviewDialog.current && !reviewDialog.current.open) reviewDialog.current.showModal();
+  }, [barberReview]);
 
   // Load Settlements History
-  const fetchSettlementHistory = useCallback(async () => {
+  const fetchSettlementHistory = useCallback(async (page = 1) => {
+    setIsLoadingHistory(true);
+    setHistoryError(null);
     try {
-      const res = await adminFetch(`${API_BASE}/api/admin/employees/${employee.id}/settlements`);
+      const res = await adminFetch(`${API_BASE}/api/admin/employees/${employee.id}/settlements?page=${page}`);
       if (res.ok) {
         const data = await res.json();
         setSettlementHistory(data.settlements || data.items || []);
+        setHistoryPage(data.page ?? page);
+        setHistoryTotalPages(data.total_pages ?? 1);
+      } else {
+        setHistoryError('تعذر تحميل سجل التسويات.');
       }
     } catch (err) {
+      setHistoryError('تعذر تحميل سجل التسويات.');
       console.error('Failed to load settlement history', err);
+    } finally {
+      setIsLoadingHistory(false);
     }
   }, [employee.id]);
 
@@ -128,7 +163,9 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
   const fetchPreview = useCallback(
     async (from: string, to: string) => {
       if (!from || !to) return;
+      const request = ++previewSequence.current;
       setIsLoadingPreview(true);
+      if (barberReview) setPreview(null);
       setPreviewError(null);
       setConflictError(null);
       try {
@@ -137,30 +174,53 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
         );
         if (res.ok) {
           const data: PayrollPreviewResponse = await res.json();
+          if (request !== previewSequence.current) return;
           setPreview(data);
           setPreviewError(null);
+          if (!activeDraft && (data?.meta?.employee_type === 'BARBER' || Boolean(data?.barber_compensation))) {
+            setBaseSalaryAllocated(Number(data?.summary?.daily_wages ?? 0));
+          }
         } else {
           const errData = await res.json().catch(() => ({}));
+          if (request !== previewSequence.current) return;
           const errMsg = errData.error || errData.message || `فشل استرداد بيانات المعاينة (${res.status})`;
           setPreviewError(errMsg);
           console.error('Preview error:', errMsg);
         }
       } catch (err: any) {
+        if (request !== previewSequence.current) return;
         const errMsg = err?.message || 'تعذر الاتصال بالخادم لاسترداد بيان التسوية';
         setPreviewError(errMsg);
         console.error('Failed to load payroll preview', err);
       } finally {
-        setIsLoadingPreview(false);
+        if (request === previewSequence.current) setIsLoadingPreview(false);
       }
     },
-    [employee.id]
+    [employee.id, barberReview]
   );
 
   // Initial load
   useEffect(() => {
     fetchSettlementHistory();
-    fetchPreview(dateFrom, dateTo);
-  }, [fetchSettlementHistory, fetchPreview, dateFrom, dateTo]);
+  }, [fetchSettlementHistory]);
+  useEffect(() => {
+    if (!barberReview || !activeDraft) fetchPreview(dateFrom, dateTo);
+  }, [fetchPreview, dateFrom, dateTo, barberReview, activeDraft]);
+
+  const loadSettlementDetails = async (id: number): Promise<SettlementRecord> => {
+    const res = await adminFetch(`${API_BASE}/api/admin/settlements/${id}`);
+    if (!res.ok) throw new Error('تعذر تحميل بيان التسوية المحفوظ.');
+    const data = await res.json();
+    return data.settlement || data;
+  };
+
+  const selectBarberRecord = (record: SettlementRecord) => {
+    setActiveDraft(record);
+    setNotes(barberPayVisibleNotes(record.notes));
+    setAdjustments((record.adjustments ?? []).map(
+      item => ({ ...item, category: item.category as SettlementAdjustmentInput['category'] })
+    ));
+  };
 
   // Select historical draft or settlement
   const handleSelectDraftOrHistory = async (record: SettlementRecord | null) => {
@@ -171,12 +231,23 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       setAdjustments([]);
       setNotes('');
       setConflictError(null);
-      fetchPreview(dateFrom, dateTo);
+      if (barberReview) {
+        setDateFrom(barberReview.period.from);
+        setDateTo(barberReview.period.to);
+      } else {
+        fetchPreview(dateFrom, dateTo);
+      }
       return;
     }
 
     try {
       setIsLoadingPreview(true);
+      if (barberReview) {
+        setConflictError(null);
+        selectBarberRecord(await loadSettlementDetails(record.id));
+        setHistoryOpen(false);
+        return;
+      }
       const res = await adminFetch(`${API_BASE}/api/admin/settlements/${record.id}`);
       if (res.ok) {
         const data = await res.json();
@@ -205,6 +276,7 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
         fetchPreview(detailed.date_from, detailed.date_to);
       }
     } catch (err) {
+      if (barberReview) setConflictError('تعذر تحميل بيان التسوية المحفوظ.');
       console.error('Failed to load settlement details', err);
     } finally {
       setIsLoadingPreview(false);
@@ -228,8 +300,8 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       const payload = {
         date_from: dateFrom,
         date_to: dateTo,
-        base_salary_allocated: baseSalaryAllocated,
-        notes: notes,
+        base_salary_allocated: barberReview ? preview?.summary.daily_wages : baseSalaryAllocated,
+        notes: barberReview ? barberPayVisibleNotes(notes) : notes,
         adjustments: adjustments
           .filter((a) => Number(a.amount) > 0)
           .map((a) => ({
@@ -252,7 +324,16 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       if (res.status === 201) {
         const data = await res.json();
         const created: SettlementRecord = (data as any)?.settlement || data;
-        setActiveDraft(created);
+        if (barberReview) {
+          try {
+            selectBarberRecord(await loadSettlementDetails(created.id));
+          } catch {
+            setActiveDraft(created);
+            setConflictError('تم حفظ المسودة. افتحها من سجل التسويات لمراجعة البنود قبل الاعتماد.');
+          }
+        } else {
+          setActiveDraft(created);
+        }
         await fetchSettlementHistory();
       } else if (res.status === 409) {
         const err = await res.json().catch(() => ({}));
@@ -279,8 +360,11 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
     setConflictError(null);
     try {
       const payload = {
-        base_salary_allocated: baseSalaryAllocated,
-        notes: notes,
+        base_salary_allocated: barberReview ? undefined : baseSalaryAllocated,
+        notes: barberReview ? [
+          barberPayVisibleNotes(notes),
+          ...(activeDraft.absorbed_settlement_ids ?? []).map(id => `[ABSORBED_SETTLEMENT:${id}]`),
+        ].filter(Boolean).join('\n') : notes,
         adjustments: adjustments
           .filter((a) => Number(a.amount) > 0)
           .map((a) => ({
@@ -300,7 +384,16 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       if (res.ok) {
         const data = await res.json();
         const updated: SettlementRecord = (data as any)?.settlement || data;
-        setActiveDraft(updated);
+        if (barberReview) {
+          try {
+            selectBarberRecord(await loadSettlementDetails(updated.id));
+          } catch {
+            setActiveDraft(updated);
+            setConflictError('تم حفظ التعديلات. افتح المسودة من سجل التسويات لمراجعتها قبل الاعتماد.');
+          }
+        } else {
+          setActiveDraft(updated);
+        }
         await fetchSettlementHistory();
       } else if (res.status === 409) {
         const err = await res.json().catch(() => ({}));
@@ -371,10 +464,12 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       if (res.ok) {
         const data = await res.json();
         const approved: SettlementRecord = (data as any)?.settlement || data;
-        setActiveDraft(approved);
+        setActiveDraft(barberReview ? { ...activeDraft, ...approved } : approved);
         setIsOverrideModalOpen(false);
-        setSuccessAnimation(true);
-        setTimeout(() => setSuccessAnimation(false), 3500);
+        if (!barberReview) {
+          setSuccessAnimation(true);
+          setTimeout(() => setSuccessAnimation(false), 3500);
+        }
         await fetchSettlementHistory();
       } else if (res.status === 409) {
         const err = await res.json().catch(() => ({}));
@@ -429,7 +524,7 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       if (res.ok) {
         const data = await res.json();
         const cancelled: SettlementRecord = (data as any)?.settlement || data;
-        setActiveDraft(cancelled);
+        setActiveDraft(barberReview ? { ...activeDraft, ...cancelled } : cancelled);
         await fetchSettlementHistory();
       } else {
         const err = await res.json().catch(() => ({}));
@@ -439,6 +534,114 @@ export const SettlementStudio: React.FC<SettlementStudioProps> = ({
       console.error('Cancel error', err);
     }
   };
+
+  if (barberReview) {
+    const selectedReceipt = activeDraft && receiptPaymentId !== null && settlementReceipt(activeDraft, receiptPaymentId);
+    const pendingPayment = Boolean(activeDraft && hasPendingSettlementPayment(activeDraft.id));
+    return (
+      <dialog ref={reviewDialog} className="barber-pay-review" dir="rtl"
+        aria-labelledby={paymentOpen ? 'settlement-payment-title' : 'barber-review-title'}
+        onCancel={event => {
+          event.preventDefault();
+          if (paymentOpen) return;
+          if (selectedReceipt) setReceiptPaymentId(null);
+          else if (isSourceInspectorOpen) setIsSourceInspectorOpen(false);
+          else onClose();
+        }}>
+        <div className="barber-pay-review-content">
+          <header className="barber-pay-review-header">
+            <div>
+              <h1 id="barber-review-title">{historyOpen ? 'سجل التسويات' : 'مراجعة التصفية'}</h1>
+              <p>{employee.name}</p>
+            </div>
+            <div className="barber-pay-review-nav">
+              {!paymentOpen && !selectedReceipt && (
+                <button type="button" className="barber-pay-text-button" onClick={() => setHistoryOpen(open => !open)}>
+                  {historyOpen ? 'المعاينة والمراجعة' : 'سجل التسويات'}
+                </button>
+              )}
+              <button autoFocus type="button" className="barber-pay-text-button" aria-label="إغلاق المراجعة" onClick={onClose} disabled={paymentOpen}>
+                <X size={20} />
+              </button>
+            </div>
+          </header>
+          {paymentOpen && activeDraft ? (
+            <SettlementPaymentConfirmation record={activeDraft} apiBase={API_BASE} onClose={() => {
+              setPaymentOpen(false);
+              void handleSelectDraftOrHistory(activeDraft);
+            }}
+              onPaid={({ payment, settlement }) => {
+                selectBarberRecord(settlement);
+                setRecordedPayment(payment);
+                setReceiptPaymentId(payment.id);
+                setPaymentOpen(false);
+                void fetchSettlementHistory();
+                onPaymentConfirmed?.();
+              }} />
+          ) : (
+            <>
+              {!historyOpen && recordedPayment && activeDraft?.payments?.some(item => item.id === recordedPayment.id) && (
+                <div role="status" className="settlement-payment-success" data-payment-state="CONFIRMED">
+                  <strong>تم تسجيل صرف التصفية</strong>
+                  <dl>
+                    <div><dt>المبلغ المصروف</dt><dd><bdi>{barberPayMoney(recordedPayment.amount)}</bdi> ج.م</dd></div>
+                    <div><dt>مرجع الصرف</dt><dd><bdi>{recordedPayment.payment_reference}</bdi></dd></div>
+                    <div><dt>الرصيد المتبقي</dt><dd><bdi>{barberPayMoney(recordedPayment.receipt_remaining_balance ?? activeDraft.summary.remaining_balance)}</bdi> ج.م</dd></div>
+                  </dl>
+                </div>
+              )}
+              {selectedReceipt && activeDraft ? (
+                <SettlementPaymentReceipt key={selectedReceipt.payment.id} record={activeDraft}
+                  paymentId={selectedReceipt.payment.id} phone={employee.phone} onClose={() => setReceiptPaymentId(null)} />
+              ) : <>
+              {!historyOpen && (
+                <SettlementDocument preview={preview} activeDraft={activeDraft} baseSalaryAllocated={baseSalaryAllocated}
+                  adjustments={adjustments} notes={notes} isDarkMode
+                  barberPeriod={{ from: dateFrom, to: dateTo }} previewError={previewError} isLoading={isLoadingPreview}
+                  onRetryPreview={() => fetchPreview(dateFrom, dateTo)} onOpenSourceInspector={() => setIsSourceInspectorOpen(true)} />
+              )}
+              <SettlementControls employee={employee} dateFrom={dateFrom} dateTo={dateTo} onDateChange={handleDateChange}
+                preview={preview} activeDraft={activeDraft} settlementHistory={settlementHistory}
+                onSelectDraftOrHistory={handleSelectDraftOrHistory} baseSalaryAllocated={baseSalaryAllocated}
+                onBaseSalaryChange={setBaseSalaryAllocated} adjustments={adjustments} onAdjustmentsChange={setAdjustments}
+                notes={notes} onNotesChange={setNotes} isSaving={isSaving} isApproving={isApproving}
+                isLoadingPreview={isLoadingPreview} onSaveDraft={handleSaveDraft} onUpdateDraft={handleUpdateDraft}
+                onDiscardDraft={handleDiscardDraft} onApprove={() => executeApprove(false, '')}
+                onCancelSettlement={handleCancelSettlement} onOpenSourceInspector={() => setIsSourceInspectorOpen(true)}
+                conflictError={conflictError} onRefreshData={() => fetchPreview(dateFrom, dateTo)} isDarkMode userRole={userRole}
+                barberHistory={{
+                  open: historyOpen, busy: historyOpen && isLoadingHistory, error: historyError,
+                  page: historyPage, totalPages: historyTotalPages,
+                  onPageChange: fetchSettlementHistory, onToggle: () => setHistoryOpen(open => !open),
+                  pendingPayment,
+                  onPay: userRole === 'SUPER_ADMIN' || userRole === 'EXEC_ADMIN' ? () => setPaymentOpen(true) : undefined,
+                }} />
+              {!historyOpen && Boolean(activeDraft?.payments?.length) && (
+                <details className="barber-pay-context-disclosure-inline">
+                  <summary><span>سجل الصرف</span><ChevronDown size={16} aria-hidden="true" /></summary>
+                  <ul>{activeDraft?.payments?.map(payment => (
+                    <li key={payment.id} className="barber-pay-review-details receipt-payment-entry">
+                      <span><bdi>{payment.payment_reference}</bdi> · <bdi>{barberPayMoney(payment.amount)}</bdi> ج.م
+                        {payment.is_reversed && ' · معكوس'}</span>
+                      {activeDraft && settlementReceipt(activeDraft, payment.id) &&
+                        <button type="button" className="receipt-entry" onClick={() => setReceiptPaymentId(payment.id)}>
+                          <FileText size={16} /> عرض الإيصال
+                        </button>}
+                    </li>
+                  ))}</ul>
+                </details>
+              )}
+              </>}
+            </>
+          )}
+        </div>
+        <SettlementSourceInspector isOpen={isSourceInspectorOpen} onClose={() => setIsSourceInspectorOpen(false)}
+          lineItems={activeDraft ? null : preview?.line_items ?? null} employeeName={employee.name} isDarkMode
+          barberRecord={activeDraft} dateFrom={activeDraft?.date_from ?? dateFrom} dateTo={activeDraft?.date_to ?? dateTo}
+          excludedCount={activeDraft ? 0 : preview?.meta.already_settled_items_excluded_count} />
+      </dialog>
+    );
+  }
 
   return (
     <div

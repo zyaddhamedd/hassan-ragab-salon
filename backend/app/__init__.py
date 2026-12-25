@@ -20,7 +20,7 @@ def create_app(*, bootstrap=False):
         r"/api/*": {
             "origins": Config.API_CORS_ALLOWED_ORIGINS,
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
-            "allow_headers": ["Content-Type", "Authorization", "X-Device-ID", "DPoP"],
+            "allow_headers": ["Content-Type", "Authorization", "X-Device-ID", "DPoP", "Idempotency-Key"],
             "expose_headers": ["Content-Disposition"],
             "supports_credentials": True
         },

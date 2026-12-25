@@ -16,16 +16,16 @@ export const workforceHooks={
 };
 export const workforceDigest=s=>createHash('sha256').update(s).digest('hex');
 export const reviewedWorkforce=/* REVIEWED */ {
-  "admin/components/EmployeesPage.tsx": "3cb03be2f734a1be252fb2746fe8f0c4a127eee718ef951a6ef9e9044d7bc01d",
+  "admin/components/EmployeesPage.tsx": "2b184bced0db1b816458e5c5400d6becc7f3f40a84959a5359853e33909b68a6",
   "admin/components/EmployeeCard.tsx": "311a8517c63062c4cb9885a75c1542f9b6497a3db69333bf3ffadc5168665f1a",
   "admin/components/EmployeeTable.tsx": "85c90130ee14f61dc55c83718fd8321e6b823a9739562d6c5bc873e4db6a3c2e",
-  "admin/components/AddEmployeePage.tsx": "3914c0ddbb1c10b7a1cc4524e926d49cc4e254405ad30837f4e5a51a51e44859",
-  "admin/components/EmployeeDetailsPage.tsx": "812a333e979eb66756ce2516ce8ad6bc15a9e9d481648c8967d5d4aef8989cb8",
+  "admin/components/AddEmployeePage.tsx": "9cb969bdc48fe751a6176db3ed41ef8b137806783fcab4fe6af7bcf55d20e558",
+  "admin/components/EmployeeDetailsPage.tsx": "1f7c9aa603bda7a6392ea3c3cb6986b58ccf454833b42e14443919036482e1f6",
   "admin/components/AdminAttendanceDashboard.tsx": "69d7426422306d33bfdd840ddc74d0fec788b9ff2a7b029a91a1755c6ad5442e",
   "admin/components/TransferModal.tsx": "efbaab16b80ea55cd266023c1f1020fd89d64bdff46bd086920e25e568da7df2",
-  "admin/components/settlement/SettlementStudio.tsx": "250089a9e3ee6679f9a4f5135164646f5fae73942c2ac20110544f83bfa859c5",
-  "admin/components/settlement/SettlementControls.tsx": "7acbc85f234fb345e692015e946362eed8b6a634c68e58adc2786fa5f32c1f71",
-  "admin/components/settlement/SettlementSourceInspector.tsx": "53ce653626f6f131c552507bda23bff72164fb7d008b7e481c29fb3a4155f397",
+  "admin/components/settlement/SettlementStudio.tsx": "6ca99145887c635b46e868064b04e015500dd48f53376aa14b0996f0d182725f",
+  "admin/components/settlement/SettlementControls.tsx": "b4aa78a2f58bc7d9f26bbce412d1ff392e6fcbda02404b640bdccf2de7e6efd9",
+  "admin/components/settlement/SettlementSourceInspector.tsx": "c4936ef5479fcb5e7aca6aaf88bf6659d2c4e9c6f31124a97ecb04d32758bf3a",
   "admin/components/settlement/SettlementOverrideModal.tsx": "2cd5af88721e3775f528f813b9c536ef597eaf25872dfee92c91c9e8f680a580"
 };
 const workspace=path.resolve(import.meta.dirname,'../..');

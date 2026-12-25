@@ -71,10 +71,9 @@ test('Production bundle output contains valid manifest, icons, audio, and brande
   assert.ok(miniHtml.includes('<link rel="icon" type="image/png" sizes="16x16" href="/mini/icons/favicon-16x16.png">'));
   assert.ok(miniHtml.includes('<link rel="icon" type="image/x-icon" href="/mini/favicon.ico">'));
 
-  // Admin stays separate and unaffected
+  // Admin stays separate and unaffected by Mini PWA
   const adminHtml = fs.readFileSync(path.join(adminDist, 'index.html'), 'utf8');
-  assert.ok(adminHtml.includes('<title>HASSAN RAGAB SALON — Admin</title>'));
-  assert.ok(!adminHtml.includes('manifest.webmanifest'));
+  assert.ok(!adminHtml.includes('/mini/manifest.webmanifest'));
   assert.ok(!adminHtml.includes(MINI_PWA_TITLE));
 
   // Verify manifest content
@@ -221,8 +220,8 @@ test('Node frontend server serves manifest, icons, audio, Mini, and Admin with e
     assert.equal(adminIndex.statusCode, 200);
     assert.equal(adminIndex.headers['content-type'], 'text/html; charset=utf-8');
     const adminIndexHtml = adminIndex.body.toString('utf8');
-    assert.ok(adminIndexHtml.includes('<title>HASSAN RAGAB SALON — Admin</title>'));
-    assert.ok(!adminIndexHtml.includes('manifest.webmanifest'));
+    assert.ok(!adminIndexHtml.includes('/mini/manifest.webmanifest'));
+    assert.ok(!adminIndexHtml.includes('Hassan Ragab Cashier'));
   } finally {
     child.kill('SIGTERM');
   }

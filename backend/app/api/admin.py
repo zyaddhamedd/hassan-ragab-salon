@@ -1361,7 +1361,17 @@ def create_employee():
         try:
             base_salary = float(base_salary_raw) if base_salary_raw else 0.0
         except (ValueError, TypeError):
-            base_salary = 0.0
+            return jsonify({"error": "base_salary must be a valid number"}), 400
+        if base_salary < 0:
+            return jsonify({"error": "الراتب الأساسي لا يمكن أن يكون قيمة سالبة"}), 400
+
+        daily_wage_raw = data.get('daily_wage', '0')
+        try:
+            daily_wage = float(daily_wage_raw) if daily_wage_raw not in (None, '') else 0.0
+        except (ValueError, TypeError):
+            return jsonify({"error": "اليومية الثابتة يجب أن تكون رقماً صالحاً"}), 400
+        if daily_wage < 0:
+            return jsonify({"error": "اليومية الثابتة لا يمكن أن تكون قيمة سالبة"}), 400
         
         # Parse is_active safely (FormData sends 'true'/'false' strings)
         is_active_raw = data.get('is_active', 'true')
@@ -1389,6 +1399,7 @@ def create_employee():
             branch_id=branch_id,
             phone=data.get('phone'),
             base_salary=base_salary,
+            daily_wage=daily_wage,
             is_active=is_active
         )
         
@@ -1493,7 +1504,16 @@ def update_employee(employee_id):
             employee.phone = data['phone']
             
         if 'base_salary' in data:
-            employee.base_salary = float(data['base_salary'])
+            val_base = float(data['base_salary'] or 0.0)
+            if val_base < 0:
+                return jsonify({"error": "الراتب الأساسي لا يمكن أن يكون قيمة سالبة"}), 400
+            employee.base_salary = val_base
+
+        if 'daily_wage' in data:
+            val_daily = float(data['daily_wage'] or 0.0)
+            if val_daily < 0:
+                return jsonify({"error": "اليومية الثابتة لا يمكن أن تكون قيمة سالبة"}), 400
+            employee.daily_wage = val_daily
             
         if 'role' in data:
             try:
@@ -1846,6 +1866,7 @@ def get_employee_summary(employee_id):
             "branch_id": employee.branch_id,
             "branch_name": employee.branch.name if employee.branch else "Unknown",
             "base_salary": float(employee.base_salary or 0),
+            "daily_wage": float(employee.daily_wage or 0),
             "commission_wallet_balance": float(employee.commission_wallet_balance or 0),
             "is_active": employee.is_active,
             "status": employee.status.value if employee.status else None,
@@ -2794,7 +2815,7 @@ def create_employee_settlement_draft(employee_id):
     except ValueError:
         return jsonify({"error": "Invalid date format. Expected YYYY-MM-DD"}), 400
 
-    base_salary_allocated = data.get('base_salary_allocated', 0.0)
+    base_salary_allocated = data.get('base_salary_allocated')
     adjustments = data.get('adjustments', [])
     notes = data.get('notes')
     user_id = g.current_user.id if hasattr(g, 'current_user') and g.current_user else 1
@@ -2887,7 +2908,7 @@ def update_settlement_draft_route(settlement_id):
     """
     from app.models.payroll_settlement import PayrollSettlement
     from app.services.payroll_settlement_service import (
-        update_settlement_draft, SettlementValidationError, SettlementError
+        update_settlement_draft, SettlementConflictError, SettlementValidationError, SettlementError
     )
 
     settlement = db.session.get(PayrollSettlement, settlement_id)
@@ -2915,6 +2936,10 @@ def update_settlement_draft_route(settlement_id):
             "message": "تم تحديث مسودة التسوية بنجاح",
             "settlement": updated.to_dict()
         }), 200
+    except SettlementConflictError as ce:
+        return jsonify({
+            "error": str(ce), "message": str(ce), "code": "SETTLEMENT_ALLOCATION_CONFLICT"
+        }), 409
     except SettlementValidationError as ve:
         return jsonify({"error": str(ve)}), 400
     except SettlementError as se:
@@ -3007,13 +3032,56 @@ def approve_settlement_route(settlement_id):
             "settlement": approved.to_dict()
         }), 200
     except SettlementConflictError as ce:
-        return jsonify({"error": str(ce), "code": "SETTLEMENT_ALLOCATION_CONFLICT"}), 409
+        return jsonify({
+            "error": str(ce), "message": str(ce), "code": "SETTLEMENT_ALLOCATION_CONFLICT"
+        }), 409
     except SettlementValidationError as ve:
         return jsonify({"error": str(ve)}), 400
     except SettlementError as se:
         return jsonify({"error": str(se)}), 400
     except Exception as e:
         return jsonify({"error": "Failed to approve settlement", "details": str(e)}), 500
+
+
+@admin_bp.route('/settlements/<int:settlement_id>/pay', methods=['POST'])
+@require_admin
+def pay_settlement_route(settlement_id):
+    from app.models.payroll_settlement import PayrollSettlement
+    from app.services.payroll_settlement_service import (
+        get_settlement_by_id, pay_settlement, SettlementConflictError, SettlementValidationError,
+    )
+
+    if g.current_user.role not in (UserRole.SUPER_ADMIN, UserRole.EXEC_ADMIN):
+        return jsonify({"error": "ليس لديك صلاحية صرف التسويات."}), 403
+
+    settlement = db.session.get(PayrollSettlement, settlement_id)
+    if settlement is None:
+        return jsonify({"error": "التسوية غير موجودة."}), 404
+    if settlement.branch_id not in resolve_branch_scope(g.current_user, settlement.branch_id):
+        return jsonify({"error": "ليس لديك صلاحية الوصول لفرع التسوية."}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "بيانات الصرف غير صالحة."}), 400
+    branch_id = data.get("paying_branch_id")
+    if type(branch_id) is int and branch_id not in resolve_branch_scope(g.current_user, branch_id):
+        return jsonify({"error": "ليس لديك صلاحية الصرف من هذا الفرع."}), 403
+
+    try:
+        payment = pay_settlement(
+            settlement_id, user_id=g.current_user.id, expected_amount=data.get("expected_amount"),
+            payment_method=data.get("payment_method"), funding_source=data.get("funding_source"),
+            paying_branch_id=branch_id, idempotency_key=request.headers.get("Idempotency-Key"),
+            acknowledged=data.get("acknowledged"),
+        )
+        return jsonify({"payment": payment.to_dict(), "settlement": get_settlement_by_id(settlement_id)}), 200
+    except SettlementConflictError as exc:
+        return jsonify({"error": str(exc), "message": str(exc)}), 409
+    except SettlementValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        current_app.logger.exception("Settlement payment recording failed")
+        return jsonify({"error": "تعذر تأكيد تسجيل الصرف. تحقق من السجل أو أعد المحاولة بنفس المرجع."}), 500
 
 
 @admin_bp.route('/settlements/<int:settlement_id>/cancel', methods=['POST'])
@@ -3024,7 +3092,7 @@ def cancel_settlement_route(settlement_id):
     """
     from app.models.payroll_settlement import PayrollSettlement
     from app.services.payroll_settlement_service import (
-        cancel_settlement, SettlementValidationError, SettlementError
+        cancel_settlement, SettlementConflictError, SettlementValidationError, SettlementError
     )
 
     settlement = db.session.get(PayrollSettlement, settlement_id)
@@ -3051,6 +3119,10 @@ def cancel_settlement_route(settlement_id):
             "message": f"تم إلغاء التسوية #{cancelled.settlement_number} بنجاح وفك ارتباط بنودها",
             "settlement": cancelled.to_dict()
         }), 200
+    except SettlementConflictError as ce:
+        return jsonify({
+            "error": str(ce), "message": str(ce), "code": "SETTLEMENT_ABSORBED"
+        }), 409
     except SettlementValidationError as ve:
         return jsonify({"error": str(ve)}), 400
     except SettlementError as se:

@@ -2,6 +2,7 @@ import {omarShiftPlanner} from './admin-shift-planner.mjs';
 import {omarStaffIdentityUI} from './admin-staff-identity.mjs';
 import {enableAdminMobile} from './admin-mobile.mjs';
 import {omarLoginPolish} from './admin-login-polish.mjs';
+import {omarAdminPwa} from './admin-pwa.mjs';
 import {omarRevenueV2} from './admin-revenue-v2.mjs';
 import {omarDashboardRefinement} from './admin-dashboard-refinement.mjs';
 import {omarPromoTheme} from './admin-promo-theme.mjs';
@@ -32,5 +33,6 @@ export default async environment => {
  config.plugins.splice(14,0,omarLoginPolish({workspace,app:'admin',mode:environment.mode}));
  config.plugins.push(omarStaffIdentityUI({workspace,app:'admin',mode:environment.mode}));
  config.plugins.push(omarShiftPlanner({workspace,app:'admin',mode:environment.mode}));
+ config.plugins.push(omarAdminPwa({workspace,app:'admin',mode:environment.mode}));
  return enableAdminMobile(config,{workspace,app:'admin',mode:environment.mode});
 };

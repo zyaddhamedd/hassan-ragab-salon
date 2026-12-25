@@ -1,0 +1,37 @@
+/* Hassan Ragab Admin iPhone & standalone PWA safe-area and mobile blocker fixes.
+   Scoped strictly to screen media inside html[data-omar-admin-theme="foundation"]. */
+@media screen {
+  /* BottomNav already carries .padding-safe-bottom in JSX; wire it to iPhone safe-area-inset-bottom. */
+  html[data-omar-admin-theme="foundation"] .padding-safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media screen and (max-width: 1023px) {
+  /* Reserve bottom page clearance for the 72px BottomNav plus iPhone Home Indicator safe area. */
+  html[data-omar-admin-theme="foundation"] {
+    --app-page-bottom-gap: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Prevent the Dashboard floating filter trigger from overlapping the left-most ("المزيد") BottomNav button on iPhone. */
+  html[data-omar-admin-theme="foundation"] [data-omar-admin-dashboard] > button[class~="fixed"][class~="bottom-5"][class~="left-5"] {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+  }
+
+  /* Ensure the Dashboard filter drawer clears the iPhone Home Indicator at the bottom. */
+  html[data-omar-admin-theme="foundation"] [data-omar-admin-dashboard] > div[class~="fixed"][class~="top-0"][class~="left-0"][class~="h-full"] > div {
+    padding-bottom: max(32px, calc(24px + env(safe-area-inset-bottom, 0px)));
+  }
+}
+
+/* Prevent iOS Safari / WebKit standalone auto-zoom when focusing inputs or selects (<16px font-size) on iPhone. */
+@supports (-webkit-touch-callout: none) {
+  @media screen and (max-width: 639px) {
+    html[data-omar-admin-theme="foundation"] input,
+    html[data-omar-admin-theme="foundation"] select,
+    html[data-omar-admin-theme="foundation"] textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+}

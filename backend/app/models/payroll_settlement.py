@@ -332,18 +332,30 @@ class SettlementPayment(db.Model):
     )
     amount = db.Column(db.Numeric(10, 2), nullable=False)
     payment_method = db.Column(db.String(32), nullable=False)  # CASH, BANK_TRANSFER, VODAFONE_CASH, INSTAPAY, OTHER
+    funding_source = db.Column(db.String(24), nullable=True)
+    paying_branch_id = db.Column(db.Integer, db.ForeignKey('branches.id', ondelete='RESTRICT'), nullable=True)
     treasury_expense_id = db.Column(db.Integer, db.ForeignKey('expenses.id', ondelete='SET NULL'), nullable=True)
     idempotency_key = db.Column(db.String(64), unique=True, nullable=False, index=True)
     is_reversed = db.Column(db.Boolean, default=False, nullable=False)
     reversal_reason = db.Column(db.Text, nullable=True)
     reversed_at = db.Column(db.DateTime(timezone=True), nullable=True)
     reversed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    receipt_employee_name = db.Column(db.Text, nullable=True)
+    receipt_remaining_balance = db.Column(db.Numeric(10, 2), nullable=True)
     paid_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
     paid_at = db.Column(db.DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     notes = db.Column(db.Text, nullable=True)
 
     __table_args__ = (
         db.CheckConstraint('amount > 0', name='chk_settlement_payment_positive_amount'),
+        db.CheckConstraint(
+            "(funding_source IS NULL AND paying_branch_id IS NULL) OR "
+            "(funding_source IS NOT NULL AND ("
+            "(funding_source = 'MANAGEMENT_EXTERNAL' AND paying_branch_id IS NULL AND treasury_expense_id IS NULL) OR "
+            "(funding_source = 'BRANCH_DRAWER' AND payment_method = 'CASH' "
+            "AND paying_branch_id IS NOT NULL AND treasury_expense_id IS NOT NULL)))",
+            name='chk_settlement_payment_funding',
+        ),
     )
 
     def to_dict(self):
@@ -352,11 +364,18 @@ class SettlementPayment(db.Model):
             'settlement_id': self.settlement_id,
             'amount': float(self.amount),
             'payment_method': self.payment_method,
+            'funding_source': self.funding_source,
+            'paying_branch_id': self.paying_branch_id,
+            'payment_reference': f'PAY-{self.id}',
             'treasury_expense_id': self.treasury_expense_id,
             'idempotency_key': self.idempotency_key,
             'is_reversed': self.is_reversed,
             'reversal_reason': self.reversal_reason,
             'reversed_at': self.reversed_at.isoformat() if self.reversed_at else None,
+            'receipt_employee_name': self.receipt_employee_name,
+            'receipt_remaining_balance': (
+                float(self.receipt_remaining_balance) if self.receipt_remaining_balance is not None else None
+            ),
             'paid_by': self.paid_by,
             'paid_at': self.paid_at.isoformat() if self.paid_at else None,
             'notes': self.notes,

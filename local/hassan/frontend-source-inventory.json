@@ -16,6 +16,8 @@
   "admin/components/reports/EmployeesReport.tsx": "b1a1e1b17e387bd43d1c83ae292f4cadf8160458479011a695d42adca6f17ce5",
   "admin/components/ServicesPage.tsx": "b4fbc536dee5717293ac2d79f5ca1d0a10efa941cecf67ab19f371417e320da2",
   "admin/components/SettingsPage.tsx": "6118aab4308dd1c2e63841968e36790ca6844a515ce3546411499825037746b9",
+  "admin/components/settlement/SettlementPaymentConfirmation.tsx": "959249a47e387e730e9614309cb7ba67a46c0debf5876a6f54499405dfc02067",
+  "admin/components/settlement/SettlementPaymentReceipt.tsx": "d82ebbf654a49704489ed40d0ab1e8fa661c3e443345707ca2e07856c3e19c2a",
   "admin/components/settlement/SettlementStudio.tsx": "ecdcdc06934980b4f6b302bb59df8e1491b14d43398cab0855de8afbbd1e6330",
   "admin/components/supply/BranchInventoryDrawer.tsx": "14a8cc5ab1726ba64bec90d7d3a2aabb5fd8ea78bc943f01f8d1c1abaad81f57",
   "admin/components/supply/BranchRequestsTab.tsx": "14a8cc5ab1726ba64bec90d7d3a2aabb5fd8ea78bc943f01f8d1c1abaad81f57",

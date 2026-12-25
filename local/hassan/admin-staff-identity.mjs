@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 const component=fileURLToPath(new URL('./admin-staff-identity.tsx',import.meta.url));
 export function staffUISource(source,file,workspace){
  if(file!=='admin/components/EmployeeDetailsPage.tsx')return null;
- const anchor='<div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-6 lg:p-8 w-full overscroll-contain" ref={contentScrollRef}>';
+ const anchor='{/* Staff profile controls */}';
  if(source.split(anchor).length!==2||source.includes('<OmarStaffIdentity'))throw Error('Omar Staff UI source drift');
  return `import OmarStaffIdentity from ${JSON.stringify(component)};\nimport {getCurrentUser as omarStaffManager} from ${JSON.stringify(path.join(workspace,'admin/api/auth.ts'))};\n`+source.replace(anchor,anchor+'\n<OmarStaffIdentity key={employee.id} employeeId={employee.id} dark={isDarkMode} role={omarStaffManager()?.role} api={adminApi} />');
 }

@@ -210,6 +210,7 @@ export interface Employee {
   overtimes?: OvertimeRecord[];
   documents?: EmployeeDocument[];
   baseSalary: number;
+  dailyWage?: number;
   commission_wallet_balance?: number;
   lastNetPaid: number;
   lastPayDate: string;
@@ -237,6 +238,7 @@ export interface EmployeeSummaryResponse {
   branch_id: number;
   branch_name: string;
   base_salary: number;
+  daily_wage?: number;
   commission_wallet_balance: number;
   is_active: boolean;
   status: string;
